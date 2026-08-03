@@ -2,6 +2,11 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from core.dependencies import ids_alunos_visiveis_usuario
+from core.niveis_ensino import (
+    CURSOS_POR_NIVEL,
+    DEFAULT_NIVEL_ENSINO,
+    is_nivel_ensino_valido,
+)
 from models import Aluno, Cargo, Responsavel, StatusAluno, Usuario
 from schemas import AlunoCreate, AlunoUpdate
 from utils import error_message, success_message
@@ -18,6 +23,8 @@ def _aluno_data(aluno: Aluno, db: Session | None = None) -> dict:
         if acompanhante:
             acompanhante_nome = acompanhante.nome
 
+    nivel = getattr(aluno, "nivel_ensino", None) or DEFAULT_NIVEL_ENSINO
+
     return {
         "id": aluno.id,
         "matricula": aluno.matricula,
@@ -25,6 +32,7 @@ def _aluno_data(aluno: Aluno, db: Session | None = None) -> dict:
         "data_nascimento": aluno.data_nascimento,
         "cpf": aluno.cpf,
         "telefone": aluno.telefone,
+        "nivel_ensino": nivel,
         "curso": aluno.curso,
         "ano": aluno.ano,
         "necessidade_especial": aluno.necessidade_especial,
@@ -36,6 +44,28 @@ def _aluno_data(aluno: Aluno, db: Session | None = None) -> dict:
         "status": aluno.status.value if hasattr(aluno.status, "value") else aluno.status,
         "ativo": aluno.status == StatusAluno.ATIVO,
     }
+
+
+def _validate_nivel_e_curso(
+    nivel_ensino: str | None,
+    curso: str | None,
+    curso_atual: str | None = None,
+):
+    if not is_nivel_ensino_valido(nivel_ensino):
+        return error_message(
+            "Nível de ensino inválido. Selecione uma modalidade acadêmica válida do IF.",
+            400,
+        )
+    cursos_permitidos = CURSOS_POR_NIVEL.get(nivel_ensino or "", ())
+    if curso and cursos_permitidos and curso not in cursos_permitidos:
+        # Mantém cursos legados já salvos ao editar outros campos
+        if curso_atual and curso == curso_atual:
+            return None
+        return error_message(
+            "Curso incompatível com o nível de ensino selecionado.",
+            400,
+        )
+    return None
 
 
 def _validate_responsavel(responsavel_id: int | None, db: Session):
@@ -59,6 +89,11 @@ def _validate_acompanhante(acompanhante_id: int | None, db: Session):
 
 
 def create_aluno_service(data: AlunoCreate, db: Session):
+    nivel = data.nivel_ensino or DEFAULT_NIVEL_ENSINO
+    nivel_error = _validate_nivel_e_curso(nivel, data.curso)
+    if nivel_error:
+        return nivel_error
+
     responsavel_error = _validate_responsavel(data.responsavel_id, db)
     if responsavel_error:
         return responsavel_error
@@ -83,6 +118,7 @@ def create_aluno_service(data: AlunoCreate, db: Session):
         data_nascimento=data.data_nascimento,
         cpf=data.cpf,
         telefone=data.telefone,
+        nivel_ensino=nivel,
         curso=data.curso,
         ano=data.ano,
         necessidade_especial=data.necessidade_especial,
@@ -155,6 +191,13 @@ def update_aluno_service(aluno_id: int, data: AlunoUpdate, db: Session):
         return error_message("Aluno não encontrado", 404)
 
     updates = data.model_dump(exclude_unset=True)
+
+    nivel = updates.get("nivel_ensino", getattr(aluno, "nivel_ensino", DEFAULT_NIVEL_ENSINO))
+    curso = updates.get("curso", aluno.curso)
+    if "nivel_ensino" in updates or "curso" in updates:
+        nivel_error = _validate_nivel_e_curso(nivel, curso, curso_atual=aluno.curso)
+        if nivel_error:
+            return nivel_error
 
     if "responsavel_id" in updates:
         responsavel_error = _validate_responsavel(updates["responsavel_id"], db)

@@ -105,6 +105,7 @@ export interface Aluno {
   data_nascimento: string;
   cpf: string;
   telefone?: string | null;
+  nivel_ensino?: string;
   curso: string;
   ano: string;
   necessidade_especial: string;

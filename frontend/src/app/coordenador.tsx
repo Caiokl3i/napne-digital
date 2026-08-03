@@ -19,9 +19,16 @@ import type {
   Documentacao,
 } from "../services/api";
 import { appRoleLabel, cargoDisplayLabel } from "../lib/auth";
+import {
+  DEFAULT_NIVEL_ENSINO,
+  NIVEIS_ENSINO,
+  cursosDoNivel,
+  inferNivelFromCurso,
+  periodosPorNivel,
+} from "../lib/niveisEnsino";
 
-
-const COURSE_SEMESTERS = Array.from({ length: 6 }, (_, i) => `${i + 1}º Semestre`);
+const DEFAULT_COURSE = cursosDoNivel(DEFAULT_NIVEL_ENSINO)[0] ?? "Técnico em Informática";
+const DEFAULT_PERIOD = periodosPorNivel(DEFAULT_NIVEL_ENSINO)[0] ?? "1º Semestre";
 const DOCUMENT_TYPES = ["anamnese - familia", "anamnese - estudante", "PEI"] as const;
 const ATENDIMENTO_TIPO = "Atendimento Individual";
 
@@ -77,6 +84,7 @@ interface Student {
   registration: string;
   need: string;
   needColor: string;
+  educationLevel: string;
   course: string;
   year: string;
   status: "Ativo" | "Acompanhamento" | "Inativo";
@@ -221,6 +229,7 @@ const toStudent = (
   registration: aluno.matricula,
   need: aluno.necessidade_especial,
   needColor: needColorFor(aluno.necessidade_especial),
+  educationLevel: aluno.nivel_ensino || inferNivelFromCurso(aluno.curso),
   course: aluno.curso,
   year: aluno.ano,
   status:
@@ -1054,8 +1063,9 @@ function StudentsScreen({
   const [newCpf, setNewCpf] = useState("");
   const [newBirthDate, setNewBirthDate] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [newCourse, setNewCourse] = useState("Técnico em Informática");
-  const [newYear, setNewYear] = useState(COURSE_SEMESTERS[0]);
+  const [newNivelEnsino, setNewNivelEnsino] = useState(DEFAULT_NIVEL_ENSINO);
+  const [newCourse, setNewCourse] = useState(DEFAULT_COURSE);
+  const [newYear, setNewYear] = useState(DEFAULT_PERIOD);
   const [newNeed, setNewNeed] = useState("");
   const [newCid, setNewCid] = useState("");
   const [newResponsavel, setNewResponsavel] = useState("");
@@ -1080,11 +1090,35 @@ function StudentsScreen({
     newBirthDate !== "";
 
   const isStep2Valid =
+    newNivelEnsino.trim().length >= 1 &&
     newCourse.trim().length >= 1 &&
     newYear.trim().length >= 1 &&
     newNeed.trim().length >= 1;
 
   const canSaveStudent = isStep1Valid && isStep2Valid;
+
+  const availableCourses = (() => {
+    const base = cursosDoNivel(newNivelEnsino);
+    if (newCourse && !base.includes(newCourse)) {
+      return [newCourse, ...base];
+    }
+    return base;
+  })();
+  const availablePeriods = (() => {
+    const base = periodosPorNivel(newNivelEnsino);
+    if (newYear && !base.includes(newYear)) {
+      return [newYear, ...base];
+    }
+    return base;
+  })();
+
+  const handleNivelChange = (nivel: string) => {
+    setNewNivelEnsino(nivel);
+    const courses = cursosDoNivel(nivel);
+    const periods = periodosPorNivel(nivel);
+    setNewCourse(courses[0] ?? "");
+    setNewYear(periods[0] ?? "");
+  };
 
   const resetStudentForm = () => {
     setNewStudentName("");
@@ -1092,8 +1126,9 @@ function StudentsScreen({
     setNewCpf("");
     setNewBirthDate("");
     setNewPhone("");
-    setNewCourse("Técnico em Informática");
-    setNewYear(COURSE_SEMESTERS[0]);
+    setNewNivelEnsino(DEFAULT_NIVEL_ENSINO);
+    setNewCourse(DEFAULT_COURSE);
+    setNewYear(DEFAULT_PERIOD);
     setNewNeed("");
     setNewCid("");
     setNewResponsavel("");
@@ -1131,6 +1166,7 @@ function StudentsScreen({
       setNewCpf(aluno.cpf);
       setNewBirthDate(aluno.data_nascimento);
       setNewPhone(aluno.telefone ?? "");
+      setNewNivelEnsino(aluno.nivel_ensino || inferNivelFromCurso(aluno.curso));
       setNewCourse(aluno.curso);
       setNewYear(aluno.ano);
       setNewNeed(aluno.necessidade_especial);
@@ -1176,8 +1212,9 @@ function StudentsScreen({
       if (!newBirthDate) return "Informe a data de nascimento.";
     }
     if (step === 2) {
+      if (!newNivelEnsino.trim()) return "Selecione o nível de ensino.";
       if (!newCourse.trim()) return "Selecione o curso.";
-      if (!newYear.trim()) return "Selecione o semestre.";
+      if (!newYear.trim()) return "Selecione o semestre/período.";
       if (!newNeed.trim()) return "Informe a NEE.";
     }
     return "";
@@ -1194,11 +1231,11 @@ function StudentsScreen({
   };
 
   const needs = ["Todas", "TEA", "TDAH", "Deficiência Visual", "Deficiência Auditiva", "Altas Habilidades", "Dislexia"];
-  const courseFilters = ["Todos", "Técnico em Informática", "Técnico em Eletrotécnica"];
+  const nivelFilters = ["Todos", ...NIVEIS_ENSINO];
   const companions = acompanhantesFromStaff(staffList);
   const filtered = students.filter((s) =>
     matchesStatusFilter(s.status, filterStatus) &&
-    (filterCourse === "Todos" || s.course === filterCourse) &&
+    (filterCourse === "Todos" || s.educationLevel === filterCourse) &&
     (s.name.toLowerCase().includes(search.toLowerCase()) || s.registration.includes(search))
   );
 
@@ -1250,6 +1287,7 @@ function StudentsScreen({
           data_nascimento: newBirthDate,
           cpf: normalizeCpf(newCpf),
           telefone: telefoneContato || undefined,
+          nivel_ensino: newNivelEnsino,
           curso: newCourse,
           ano: newYear,
           necessidade_especial: newNeed,
@@ -1273,6 +1311,7 @@ function StudentsScreen({
           data_nascimento: newBirthDate,
           cpf: normalizeCpf(newCpf),
           telefone: telefoneContato || undefined,
+          nivel_ensino: newNivelEnsino,
           curso: newCourse,
           ano: newYear,
           necessidade_especial: newNeed,
@@ -1363,7 +1402,7 @@ function StudentsScreen({
           <div className="relative">
             <Filter size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <select value={filterCourse} onChange={e => setFilterCourse(e.target.value)} className="pl-9 pr-8 py-2.5 rounded-lg border border-border bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer">
-              {courseFilters.map(course => <option key={course}>{course}</option>)}
+              {nivelFilters.map(nivel => <option key={nivel}>{nivel}</option>)}
             </select>
           </div>
           <button onClick={openCreateModal} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white whitespace-nowrap transition-all hover:opacity-90" style={{ background: "var(--accent)" }}>
@@ -1384,7 +1423,7 @@ function StudentsScreen({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-secondary/30">
-                {["Nome / Matrícula", "NEE", "Curso / Turma", "Ano", "Acompanhante", "Status", "Ações"].map(h => (
+                {["Nome / Matrícula", "NEE", "Nível / Curso", "Período", "Acompanhante", "Status", "Ações"].map(h => (
                   <th key={h} className="text-left px-5 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -1407,7 +1446,10 @@ function StudentsScreen({
                     </div>
                   </td>
                   <td className="px-5 py-3.5"><Badge text={s.need} color={s.needColor} /></td>
-                  <td className="px-5 py-3.5 text-xs text-muted-foreground max-w-xs truncate">{s.course}</td>
+                  <td className="px-5 py-3.5 text-xs text-muted-foreground max-w-xs">
+                    <p className="truncate font-medium text-foreground">{s.educationLevel}</p>
+                    <p className="truncate">{s.course}</p>
+                  </td>
                   <td className="px-5 py-3.5 text-xs text-muted-foreground font-mono">{s.year}</td>
                   <td className="px-5 py-3.5 text-xs text-foreground">{s.companionName || "—"}</td>
                   <td className="px-5 py-3.5"><StatusBadge status={s.status} /></td>
@@ -1498,8 +1540,42 @@ function StudentsScreen({
               )}
               {!isLoadingEdit && modalStep === 2 && (
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className="text-xs font-medium text-foreground block mb-1">Curso *</label><select value={newCourse} onChange={e => setNewCourse(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"><option>Técnico em Informática</option><option>Técnico em Eletrotécnica</option></select></div>
-                  <div><label className="text-xs font-medium text-foreground block mb-1">Semestre *</label><select value={newYear} onChange={e => setNewYear(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring">{COURSE_SEMESTERS.map((semester) => <option key={semester}>{semester}</option>)}</select></div>
+                  <div className="col-span-2">
+                    <label className="text-xs font-medium text-foreground block mb-1">Nível de ensino *</label>
+                    <select
+                      value={newNivelEnsino}
+                      onChange={(e) => handleNivelChange(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {NIVEIS_ENSINO.map((nivel) => (
+                        <option key={nivel} value={nivel}>{nivel}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Curso *</label>
+                    <select
+                      value={newCourse}
+                      onChange={(e) => setNewCourse(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {availableCourses.map((course) => (
+                        <option key={course} value={course}>{course}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Semestre / Período *</label>
+                    <select
+                      value={newYear}
+                      onChange={(e) => setNewYear(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {availablePeriods.map((period) => (
+                        <option key={period} value={period}>{period}</option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="col-span-2">
                     <label className="text-xs font-medium text-foreground block mb-1">NEE *</label>
                     <input
@@ -2560,6 +2636,7 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
   const emailResponsavel = responsavel?.email ?? "—";
   const cidDisplay = formatCidDisplay(alunoInfo?.cid);
   const displayNeed = alunoInfo?.necessidade_especial ?? student.need;
+  const displayNivel = alunoInfo?.nivel_ensino ?? student.educationLevel;
   const displayCourse = alunoInfo?.curso ?? student.course;
   const displayYear = alunoInfo?.ano ?? student.year;
   const dataNascimento = alunoInfo?.data_nascimento
@@ -2585,6 +2662,7 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
               <p className="font-mono text-xs text-muted-foreground mt-0.5">Matrícula #{student.registration}</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 <Badge text={displayNeed} color={needColorFor(displayNeed)} />
+                <Badge text={displayNivel} color="blue" />
                 <Badge text={displayCourse} color="gray" />
                 <Badge text={displayYear} color="gray" />
               </div>
@@ -2612,8 +2690,9 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
                 {[
                   { label: "Data de Nascimento", value: dataNascimento, icon: CalendarDays },
                   { label: "NEE", value: displayNeed, icon: Star },
-                  { label: "Curso", value: displayCourse, icon: GraduationCap },
-                  { label: "Semestre", value: displayYear, icon: BookOpen },
+                  { label: "Nível de ensino", value: displayNivel, icon: GraduationCap },
+                  { label: "Curso", value: displayCourse, icon: BookOpen },
+                  { label: "Semestre / Período", value: displayYear, icon: Clock },
                   { label: "CID-10", value: cidDisplay, icon: Activity },
                   { label: "Contato", value: contatoAluno, icon: Phone },
                 ].map((f) => (

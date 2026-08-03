@@ -3,9 +3,11 @@ import enum
 from sqlalchemy import Column, Integer, String, ForeignKey, Date, Enum
 from database.database import Base
 
+
 class StatusAluno(str, enum.Enum):
     ATIVO = "Ativo"
     INATIVO = "Inativo"
+
 
 class Aluno(Base):
     __tablename__ = "alunos"
@@ -16,6 +18,7 @@ class Aluno(Base):
     data_nascimento = Column(Date, nullable=False)
     cpf = Column(String, unique=True, nullable=False)
     telefone = Column(String)
+    nivel_ensino = Column(String, nullable=False, default="Ensino Médio Integrado")
     curso = Column(String, nullable=False)
     ano = Column(String, nullable=False)
     necessidade_especial = Column(String, nullable=False)
