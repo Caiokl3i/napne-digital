@@ -32,6 +32,7 @@ def get_user_info(current_user: dict = Depends(get_current_user)):
         "email": current_user.email,
         "status": status,
         "ativo": status == "Ativo",
+        "primeiro_acesso": bool(getattr(current_user, "primeiro_acesso", False)),
     }
 
 @router.patch("/me")

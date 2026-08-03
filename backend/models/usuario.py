@@ -1,15 +1,18 @@
 import enum
 
-from sqlalchemy import Column, Integer, String, Enum
+from sqlalchemy import Boolean, Column, Integer, String, Enum
 from database.database import Base
+
 
 class Cargo(str, enum.Enum):
     ACOMPANHANTE = "Acompanhante"
     COORDENADOR = "Coordenador"
 
+
 class StatusUsuario(str, enum.Enum):
     ATIVO = "Ativo"
     INATIVO = "Inativo"
+
 
 class Usuario(Base):
     __tablename__ = "usuarios"
@@ -20,6 +23,7 @@ class Usuario(Base):
     cargo = Column(Enum(Cargo, native_enum=False), nullable=False)
     email = Column(String, unique=True, nullable=False)
     senha = Column(String, nullable=False)
+    primeiro_acesso = Column(Boolean, nullable=False, default=True)
     status = Column(
         Enum(StatusUsuario, native_enum=False),
         default=StatusUsuario.ATIVO,

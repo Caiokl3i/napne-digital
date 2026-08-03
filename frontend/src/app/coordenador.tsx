@@ -1673,15 +1673,15 @@ function CorpoDocenteView({
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setRequestMessage("");
-    if (!newName.trim() || !newEmail.trim() || !newSiape.trim() || !newPassword.trim()) return;
+    if (!newName.trim() || !newEmail.trim() || !newSiape.trim()) return;
 
     const siapeDigits = newSiape.replace(/\D/g, "");
     if (siapeDigits.length !== 7) {
       setRequestMessage("O SIAPE deve ter exatamente 7 dígitos.");
       return;
     }
-    if (newPassword.trim().length < 8) {
-      setRequestMessage("A senha inicial deve ter no mínimo 8 caracteres.");
+    if (newPassword.trim() && newPassword.trim().length < 8) {
+      setRequestMessage("A senha temporária deve ter no mínimo 8 caracteres (ou deixe em branco para gerar).");
       return;
     }
     if (newCargo === "Coordenador" && coordenadorCount >= 1) {
@@ -1695,7 +1695,7 @@ function CorpoDocenteView({
         cargo: newCargo,
         email: newEmail.trim(),
         siape: siapeDigits,
-        senha: newPassword.trim(),
+        ...(newPassword.trim() ? { senha: newPassword.trim() } : {}),
       });
 
       const member = toStaffMember(created);
@@ -1708,12 +1708,19 @@ function CorpoDocenteView({
           actor: "Coordenação",
         });
       }
+      const temporaryPassword = created.senha_temporaria;
       setNewName("");
       setNewEmail("");
       setNewSiape("");
       setNewPassword("");
       setIsModalOpen(false);
-      toast.success("Membro do corpo docente cadastrado com sucesso.");
+      if (temporaryPassword) {
+        toast.success(
+          `Membro cadastrado. Senha temporária: ${temporaryPassword} (troca obrigatória no 1º acesso)`
+        );
+      } else {
+        toast.success("Membro do corpo docente cadastrado com sucesso.");
+      }
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao cadastrar usuário");
     } finally {
@@ -2003,7 +2010,7 @@ function CorpoDocenteView({
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     required
                   />
-                  <p className="text-[10px] text-gray-500 mt-1">O acompanhante usará o SIAPE e a senha inicial para entrar no sistema.</p>
+                  <p className="text-[10px] text-gray-500 mt-1">No primeiro acesso o usuário será obrigado a trocar a senha temporária.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
@@ -2033,15 +2040,17 @@ function CorpoDocenteView({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Senha inicial</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Senha temporária (opcional)</label>
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder="Deixe em branco para o sistema gerar"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
                 />
+                <p className="text-[10px] text-gray-500 mt-1">
+                  Se informado, anote e entregue ao servidor. A troca será exigida no primeiro login.
+                </p>
               </div>
 
               {requestMessage && (
@@ -3560,9 +3569,9 @@ function ProfileScreen() {
         setProfileMessage("Informe a senha atual para alterar a senha.");
         return;
       }
-      if (newPassword.length < 8) {
+      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
         setProfileMessageType("error");
-        setProfileMessage("A nova senha deve ter no mínimo 8 caracteres.");
+        setProfileMessage("A nova senha deve ter no mínimo 8 caracteres, com letras e números.");
         return;
       }
       if (newPassword !== confirmPassword) {

@@ -50,6 +50,7 @@ export interface LoginData {
   cargo: string;
   access_token: string;
   token_type: string;
+  primeiro_acesso?: boolean;
 }
 
 export type LoginResponse = ApiEnvelope<LoginData>;
@@ -62,6 +63,8 @@ export interface Usuario {
   email: string;
   status: string;
   ativo?: boolean;
+  primeiro_acesso?: boolean;
+  senha_temporaria?: string;
 }
 
 export interface UsuarioMe {
@@ -72,6 +75,7 @@ export interface UsuarioMe {
   email: string;
   status: string;
   ativo: boolean;
+  primeiro_acesso?: boolean;
 }
 
 export interface UsuarioMeUpdate {
@@ -86,7 +90,7 @@ export interface UsuarioCreate {
   nome: string;
   cargo: string;
   email: string;
-  senha: string;
+  senha?: string;
 }
 
 export interface Responsavel {

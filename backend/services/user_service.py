@@ -3,11 +3,12 @@ from schemas import UserCreate, UserMeUpdate
 from models import Usuario, StatusUsuario, Cargo
 from utils import error_message, success_message
 from core import hash_password, verify_password
+from core.password_policy import generate_temporary_password, is_strong_password
 
 
-def _user_data(user: Usuario) -> dict:
+def _user_data(user: Usuario, *, senha_temporaria: str | None = None) -> dict:
     status = user.status.value if hasattr(user.status, "value") else user.status
-    return {
+    data = {
         "id": user.id,
         "siape": user.siape,
         "nome": user.nome,
@@ -15,9 +16,11 @@ def _user_data(user: Usuario) -> dict:
         "email": user.email,
         "status": status,
         "ativo": user.status == StatusUsuario.ATIVO,
+        "primeiro_acesso": bool(getattr(user, "primeiro_acesso", False)),
     }
-
-
+    if senha_temporaria is not None:
+        data["senha_temporaria"] = senha_temporaria
+    return data
 
 
 def create_user_service(user_data: UserCreate, db: Session):
@@ -39,16 +42,24 @@ def create_user_service(user_data: UserCreate, db: Session):
         if coordenadores >= 1:
             return error_message("Já existe um coordenador ativo no sistema", 400)
 
-    existing = db.query(Usuario).filter((Usuario.siape == user_data.siape) | (Usuario.email == user_data.email)).first()
+    existing = db.query(Usuario).filter(
+        (Usuario.siape == user_data.siape) | (Usuario.email == user_data.email)
+    ).first()
     if existing:
         return error_message("Siape ou e-mail já cadastrado", 400)
-    
+
+    senha_temporaria = (user_data.senha or "").strip() or generate_temporary_password()
+    if len(senha_temporaria) < 8:
+        return error_message("A senha temporária deve ter no mínimo 8 caracteres", 400)
+
     user = Usuario(
         siape=user_data.siape,
         nome=user_data.nome,
         cargo=cargo_normalizado,
         email=user_data.email,
-        senha=hash_password(user_data.senha)
+        senha=hash_password(senha_temporaria),
+        primeiro_acesso=True,
+        status=StatusUsuario.ATIVO,
     )
 
     db.add(user)
@@ -56,8 +67,8 @@ def create_user_service(user_data: UserCreate, db: Session):
     db.refresh(user)
 
     return success_message(
-        data=_user_data(user),
-        message="Usuário criado com sucesso",
+        data=_user_data(user, senha_temporaria=senha_temporaria),
+        message="Usuário criado com sucesso. No primeiro acesso será obrigatório redefinir a senha.",
     )
 
 
@@ -81,13 +92,37 @@ def update_me_service(usuario: Usuario, data: UserMeUpdate, db: Session):
     updates = data.model_dump(exclude_unset=True)
     nova_senha = updates.pop("nova_senha", None)
     senha_atual = updates.pop("senha_atual", None)
+    primeiro_acesso = bool(getattr(usuario, "primeiro_acesso", False))
+
+    if primeiro_acesso and nova_senha is None:
+        return error_message(
+            "É obrigatório redefinir a senha no primeiro acesso antes de continuar",
+            400,
+        )
+
+    if primeiro_acesso and (updates.get("nome") or updates.get("email")) and nova_senha is None:
+        return error_message(
+            "Redefina a senha antes de alterar outros dados do perfil",
+            400,
+        )
 
     if nova_senha is not None:
         if not senha_atual:
             return error_message("Informe a senha atual para definir uma nova senha", 400)
         if not verify_password(senha_atual, usuario.senha):
             return error_message("Senha atual incorreta", 400)
+        if not is_strong_password(nova_senha):
+            return error_message(
+                "A nova senha deve ter no mínimo 8 caracteres, com letras e números",
+                400,
+            )
+        if verify_password(nova_senha, usuario.senha):
+            return error_message(
+                "A nova senha deve ser diferente da senha temporária atual",
+                400,
+            )
         usuario.senha = hash_password(nova_senha)
+        usuario.primeiro_acesso = False
 
     if "email" in updates and updates["email"] != usuario.email:
         email_em_uso = (

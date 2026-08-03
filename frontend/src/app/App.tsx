@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from "react";
-import { User, Shield, AlertCircle } from "lucide-react";
+import { User, Shield, AlertCircle, Lock, CheckCircle } from "lucide-react";
+import { toast } from "sonner";
 import CoordenadorApp from "./coordenador";
 import { apiClient } from "../services/api";
 import { cargoToAppRole, type AppRole } from "../lib/auth";
@@ -12,9 +13,24 @@ export interface LoggedInUser {
   email: string;
   cargo: string;
   role: AppRole;
+  mustChangePassword?: boolean;
 }
 
-function mapMeToUser(me: { id?: number; siape: string; nome: string; cargo: string; email: string }, id = 0): LoggedInUser {
+function isStrongPassword(password: string) {
+  return password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password);
+}
+
+function mapMeToUser(
+  me: {
+    id?: number;
+    siape: string;
+    nome: string;
+    cargo: string;
+    email: string;
+    primeiro_acesso?: boolean;
+  },
+  id = 0
+): LoggedInUser {
   return {
     id: me.id ?? id,
     siape: me.siape,
@@ -22,6 +38,7 @@ function mapMeToUser(me: { id?: number; siape: string; nome: string; cargo: stri
     email: me.email,
     cargo: me.cargo,
     role: cargoToAppRole(me.cargo),
+    mustChangePassword: Boolean(me.primeiro_acesso),
   };
 }
 
@@ -60,11 +77,28 @@ export default function App() {
     setLoggedInUser(null);
   };
 
+  const handlePasswordChanged = (user: LoggedInUser) => {
+    setLoggedInUser({ ...user, mustChangePassword: false });
+  };
+
   if (bootstrapping) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--primary)" }}>
         <p className="text-white text-sm">Carregando sessão...</p>
       </div>
+    );
+  }
+
+  if (loggedInUser?.mustChangePassword) {
+    return (
+      <>
+        <Toaster />
+        <FirstAccessPasswordScreen
+          user={loggedInUser}
+          onCompleted={handlePasswordChanged}
+          onLogout={handleLogout}
+        />
+      </>
     );
   }
 
@@ -83,6 +117,145 @@ export default function App() {
       <Toaster />
       <LoginScreen onLoginSuccess={setLoggedInUser} />
     </>
+  );
+}
+
+function FirstAccessPasswordScreen({
+  user,
+  onCompleted,
+  onLogout,
+}: {
+  user: LoggedInUser;
+  onCompleted: (user: LoggedInUser) => void;
+  onLogout: () => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setError("Preencha todos os campos.");
+      return;
+    }
+    if (!isStrongPassword(newPassword)) {
+      setError("A nova senha deve ter no mínimo 8 caracteres, com letras e números.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("A confirmação da nova senha não confere.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setError("A nova senha deve ser diferente da senha temporária.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const updated = await apiClient.updateMe({
+        senha_atual: currentPassword,
+        nova_senha: newPassword,
+      });
+      toast.success("Senha redefinida com sucesso.");
+      onCompleted(mapMeToUser(updated, user.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível redefinir a senha.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: "var(--primary)" }}>
+      <div className="w-full max-w-md bg-card rounded-xl border border-border shadow-2xl overflow-hidden">
+        <div className="px-6 py-5 border-b border-border" style={{ background: "var(--primary)" }}>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#63AB71" }}>
+              <Lock size={18} className="text-white" />
+            </div>
+            <div>
+              <p className="text-white font-bold" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>
+                Primeiro acesso
+              </p>
+              <p className="text-white/70 text-xs">Redefina sua senha para continuar</p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-800">
+            Olá, <strong>{user.name}</strong>. Por segurança, a senha temporária precisa ser trocada
+            antes de acessar o sistema.
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-foreground block mb-1.5">Senha temporária atual</label>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+              className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-foreground block mb-1.5">Nova senha</label>
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+              placeholder="Mín. 8 caracteres, letras e números"
+              className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-foreground block mb-1.5">Confirmar nova senha</label>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2">
+              <AlertCircle size={16} className="text-red-600 mt-0.5 flex-shrink-0" />
+              <p className="text-xs text-red-700">{error}</p>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+            style={{ background: "var(--accent)" }}
+          >
+            {loading ? "Salvando..." : (
+              <>
+                <CheckCircle size={16} /> Definir senha e entrar
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Sair e usar outra conta
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -118,6 +291,8 @@ function LoginScreen({
         const currentUser = await apiClient.getMe();
         onLoginSuccess({
           ...mapMeToUser(currentUser, response.data.usuario_id),
+          mustChangePassword:
+            Boolean(currentUser.primeiro_acesso) || Boolean(response.data.primeiro_acesso),
         });
         return;
       }
