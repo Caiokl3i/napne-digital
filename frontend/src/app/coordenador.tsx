@@ -3236,6 +3236,8 @@ function MeetingsScreen({
     defaultCompanionIdForStudent(prefilledStudent ?? undefined, staffList)
   );
   const [formTeachers, setFormTeachers] = useState<string[]>(prefilledStudent?.teachers ?? []);
+  const [formRecorrencia, setFormRecorrencia] = useState<"nenhuma" | "diaria" | "semanal" | "quinzenal" | "mensal">("nenhuma");
+  const [formRecorrenciaQtd, setFormRecorrenciaQtd] = useState(4);
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingEvent | null>(null);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -3284,7 +3286,7 @@ function MeetingsScreen({
       return;
     }
     try {
-      await apiClient.createReuniao({
+      const created = await apiClient.createReuniao({
         titulo: formType,
         descricao: formDesc,
         data_reuniao: formDate,
@@ -3292,6 +3294,8 @@ function MeetingsScreen({
         horario_fim: formTime,
         turma_id: selected.turmaId,
         responsavel_id: responsavelId,
+        recorrencia: formRecorrencia,
+        recorrencia_quantidade: formRecorrencia === "nenhuma" ? 1 : formRecorrenciaQtd,
       });
 
       await onReload();
@@ -3300,7 +3304,14 @@ function MeetingsScreen({
       setFormDate("");
       setFormDesc("");
       setFormTeachers([]);
-      toast.success("Reunião agendada com sucesso.");
+      setFormRecorrencia("nenhuma");
+      setFormRecorrenciaQtd(4);
+      const total = created.ocorrencias_criadas ?? 1;
+      toast.success(
+        total > 1
+          ? `${total} reuniões agendadas com sucesso (recorrência).`
+          : "Reunião agendada com sucesso."
+      );
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : "Erro ao agendar reunião");
     }
@@ -3487,6 +3498,41 @@ function MeetingsScreen({
                   <input type="time" value={formTime} onChange={e => setFormTime(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Definir recorrência</label>
+                  <select
+                    value={formRecorrencia}
+                    onChange={(e) => setFormRecorrencia(e.target.value as typeof formRecorrencia)}
+                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="nenhuma">Sem recorrência</option>
+                    <option value="diaria">Diária</option>
+                    <option value="semanal">Semanal</option>
+                    <option value="quinzenal">Quinzenal</option>
+                    <option value="mensal">Mensal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Ocorrências</label>
+                  <select
+                    value={formRecorrenciaQtd}
+                    onChange={(e) => setFormRecorrenciaQtd(Number(e.target.value))}
+                    disabled={formRecorrencia === "nenhuma"}
+                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                  >
+                    {[2, 4, 6, 8, 10, 12, 16, 24].map((n) => (
+                      <option key={n} value={n}>{n} vezes</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {formRecorrencia !== "nenhuma" && (
+                <p className="text-[10px] text-muted-foreground -mt-2">
+                  Serão criadas {formRecorrenciaQtd} reuniões a partir da data inicial ({formRecorrencia}).
+                </p>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Tipo de Reunião</label>

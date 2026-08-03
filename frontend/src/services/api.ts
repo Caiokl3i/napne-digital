@@ -181,9 +181,17 @@ export interface ReuniaoCreate {
   horario_inicio?: string | null;
   horario_fim?: string | null;
   responsavel_id?: number | null;
+  recorrencia?: "nenhuma" | "diaria" | "semanal" | "quinzenal" | "mensal";
+  recorrencia_quantidade?: number;
 }
 
-export type ReuniaoUpdate = Partial<Omit<ReuniaoCreate, "turma_id"> & { status: string; responsavel_id: number | null }>;
+export interface ReuniaoCreateResult extends Reuniao {
+  ocorrencias_criadas?: number;
+  recorrencia?: string;
+  reunioes?: Reuniao[];
+}
+
+export type ReuniaoUpdate = Partial<Omit<ReuniaoCreate, "turma_id" | "recorrencia" | "recorrencia_quantidade"> & { status: string; responsavel_id: number | null }>;
 
 export interface Ocorrencia {
   id: number;
@@ -461,8 +469,8 @@ class ApiClient {
     return this.request<Reuniao[]>(`/reunioes${query ? `?${query}` : ""}`);
   }
 
-  async createReuniao(data: ReuniaoCreate): Promise<Reuniao> {
-    return this.request<Reuniao>("/reunioes", "POST", data);
+  async createReuniao(data: ReuniaoCreate): Promise<ReuniaoCreateResult> {
+    return this.request<ReuniaoCreateResult>("/reunioes", "POST", data);
   }
 
   async updateReuniao(id: number, data: ReuniaoUpdate): Promise<Reuniao> {
