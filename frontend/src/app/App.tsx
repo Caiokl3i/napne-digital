@@ -3,6 +3,7 @@ import { User, Shield, AlertCircle } from "lucide-react";
 import CoordenadorApp from "./coordenador";
 import { apiClient } from "../services/api";
 import { cargoToAppRole, type AppRole } from "../lib/auth";
+import { Toaster } from "./components/ui/sonner";
 
 export interface LoggedInUser {
   id: number;
@@ -69,10 +70,20 @@ export default function App() {
 
   if (loggedInUser) {
     const mode = loggedInUser.role === "coordenador" ? "coordenador" : "acompanhante";
-    return <CoordenadorApp currentUser={loggedInUser} onLogout={handleLogout} mode={mode} />;
+    return (
+      <>
+        <Toaster />
+        <CoordenadorApp currentUser={loggedInUser} onLogout={handleLogout} mode={mode} />
+      </>
+    );
   }
 
-  return <LoginScreen onLoginSuccess={setLoggedInUser} />;
+  return (
+    <>
+      <Toaster />
+      <LoginScreen onLoginSuccess={setLoggedInUser} />
+    </>
+  );
 }
 
 function LoginScreen({

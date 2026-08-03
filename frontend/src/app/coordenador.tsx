@@ -7,6 +7,7 @@ import {
   Phone, Mail, Shield, Star, Activity, ChevronLeft,
   ArrowLeft, IdCard, GraduationCap, Edit2, Save, Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { apiClient } from "../services/api";
 import type { LoggedInUser } from "./App";
 import type {
@@ -1302,8 +1303,12 @@ function StudentsScreen({
         });
       }
 
+      const wasEditing = Boolean(editingStudentId);
       resetStudentForm();
       setShowModal(false);
+      toast.success(
+        wasEditing ? "Aluno atualizado com sucesso." : "Aluno cadastrado com sucesso."
+      );
     } catch (error) {
       setModalError(
         error instanceof Error
@@ -1632,6 +1637,7 @@ function CorpoDocenteView({
       setNewSiape("");
       setNewPassword("");
       setIsModalOpen(false);
+      toast.success("Membro do corpo docente cadastrado com sucesso.");
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao cadastrar usuário");
     } finally {
@@ -2046,6 +2052,7 @@ function AtendimentoModal({
       });
       await onSaved();
       onClose();
+      toast.success("Atendimento registrado com sucesso.");
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao registrar atendimento");
     } finally {
@@ -3109,7 +3116,6 @@ function MeetingsScreen({
     defaultCompanionIdForStudent(prefilledStudent ?? undefined, staffList)
   );
   const [formTeachers, setFormTeachers] = useState<string[]>(prefilledStudent?.teachers ?? []);
-  const [saved, setSaved] = useState(false);
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingEvent | null>(null);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -3157,19 +3163,27 @@ function MeetingsScreen({
       setRequestError("Selecione um acompanhante para a reunião.");
       return;
     }
-    await apiClient.createReuniao({
-      titulo: formType,
-      descricao: formDesc,
-      data_reuniao: formDate,
-      horario_inicio: formTime,
-      horario_fim: formTime,
-      turma_id: selected.turmaId,
-      responsavel_id: responsavelId,
-    });
+    try {
+      await apiClient.createReuniao({
+        titulo: formType,
+        descricao: formDesc,
+        data_reuniao: formDate,
+        horario_inicio: formTime,
+        horario_fim: formTime,
+        turma_id: selected.turmaId,
+        responsavel_id: responsavelId,
+      });
 
-    await onReload();
-    setSaved(true);
-    setTimeout(() => { setSaved(false); setShowForm(false); setFormStudent(""); setFormDate(""); setFormDesc(""); setFormTeachers([]); }, 1500);
+      await onReload();
+      setShowForm(false);
+      setFormStudent("");
+      setFormDate("");
+      setFormDesc("");
+      setFormTeachers([]);
+      toast.success("Reunião agendada com sucesso.");
+    } catch (error) {
+      setRequestError(error instanceof Error ? error.message : "Erro ao agendar reunião");
+    }
   };
 
   const selectedDayStr = selectedDay ? `${year}-${String(month + 1).padStart(2, "0")}-${String(selectedDay).padStart(2, "0")}` : null;
@@ -3335,8 +3349,6 @@ function MeetingsScreen({
               <button onClick={() => setShowForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"><X size={16} className="text-muted-foreground" /></button>
             </div>
             <div className="px-6 py-5 space-y-4">
-              {saved && <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-medium"><CheckCircle size={16} /> Reunião agendada com sucesso!</div>}
-
               <div>
                 <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Aluno *</label>
                 <select value={formStudent} onChange={e => { setFormStudent(e.target.value); const s = students.find(st => st.name === e.target.value); setFormTeachers(s?.teachers ?? []); setFormResponsavelId(defaultCompanionIdForStudent(s, staffList)); }} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
