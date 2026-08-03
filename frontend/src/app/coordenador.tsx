@@ -741,17 +741,25 @@ function OverviewScreen({
 
   const nextMeeting = upcomingMeetings[0];
   const nextAtendimento = upcomingAtendimentos[0];
+  // Alunos inativos não geram alertas ativos (desligados, formados, etc.)
+  const activeTrackedStudents = students.filter((student) => student.status !== "Inativo");
+  const inactiveStudentNames = new Set(
+    students.filter((student) => student.status === "Inativo").map((student) => student.name)
+  );
   const overdueMeetings = meetings.filter((meeting) => {
     const meetingDate = parseMeetingDateTime(meeting);
-    return meetingDate < now && meeting.status !== "Concluída";
+    const isOverdue = meetingDate < now && meeting.status !== "Concluída";
+    if (!isOverdue) return false;
+    // Omite reuniões atrasadas vinculadas a alunos inativos
+    return !inactiveStudentNames.has(meeting.studentName);
   });
-  const studentsWithoutPei = students.filter(
+  const studentsWithoutPei = activeTrackedStudents.filter(
     (student) => !careLogs.some((log) =>
       log.studentName === student.name &&
       `${log.type} ${log.text}`.toLowerCase().includes("pei")
     )
   );
-  const studentsWithDocumentPending = students.filter((student) => student.alert);
+  const studentsWithDocumentPending = activeTrackedStudents.filter((student) => student.alert);
   const criticalAlerts = [
     ...overdueMeetings.map((meeting) => ({
       id: `meeting-${meeting.id}`,
