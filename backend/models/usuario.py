@@ -18,7 +18,8 @@ class Usuario(Base):
     __tablename__ = "usuarios"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    siape = Column(String, unique=True, nullable=False)
+    siape = Column(String, unique=True, nullable=True)
+    cpf = Column(String, unique=True, nullable=True)
     nome = Column(String, nullable=False)
     cargo = Column(Enum(Cargo, native_enum=False), nullable=False)
     email = Column(String, unique=True, nullable=False)

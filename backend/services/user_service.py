@@ -11,6 +11,7 @@ def _user_data(user: Usuario, *, senha_temporaria: str | None = None) -> dict:
     data = {
         "id": user.id,
         "siape": user.siape,
+        "cpf": getattr(user, "cpf", None),
         "nome": user.nome,
         "cargo": user.cargo.value if hasattr(user.cargo, "value") else user.cargo,
         "email": user.email,
@@ -31,6 +32,8 @@ def create_user_service(user_data: UserCreate, db: Session):
         return error_message("Cargo inválido. Use Coordenador ou Acompanhante.", 400)
 
     if cargo_normalizado == Cargo.COORDENADOR.value:
+        if not user_data.siape:
+            return error_message("Coordenador deve possuir SIAPE", 400)
         coordenadores = (
             db.query(Usuario)
             .filter(
@@ -42,11 +45,19 @@ def create_user_service(user_data: UserCreate, db: Session):
         if coordenadores >= 1:
             return error_message("Já existe um coordenador ativo no sistema", 400)
 
-    existing = db.query(Usuario).filter(
-        (Usuario.siape == user_data.siape) | (Usuario.email == user_data.email)
-    ).first()
-    if existing:
-        return error_message("Siape ou e-mail já cadastrado", 400)
+    email_exists = db.query(Usuario).filter(Usuario.email == user_data.email).first()
+    if email_exists:
+        return error_message("E-mail já cadastrado", 400)
+
+    if user_data.siape:
+        siape_exists = db.query(Usuario).filter(Usuario.siape == user_data.siape).first()
+        if siape_exists:
+            return error_message("SIAPE já cadastrado", 400)
+
+    if user_data.cpf:
+        cpf_exists = db.query(Usuario).filter(Usuario.cpf == user_data.cpf).first()
+        if cpf_exists:
+            return error_message("CPF já cadastrado", 400)
 
     senha_temporaria = (user_data.senha or "").strip() or generate_temporary_password()
     if len(senha_temporaria) < 8:
@@ -54,6 +65,7 @@ def create_user_service(user_data: UserCreate, db: Session):
 
     user = Usuario(
         siape=user_data.siape,
+        cpf=user_data.cpf,
         nome=user_data.nome,
         cargo=cargo_normalizado,
         email=user_data.email,

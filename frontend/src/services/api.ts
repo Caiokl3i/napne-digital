@@ -39,13 +39,16 @@ export interface ApiEnvelope<T> {
 }
 
 export interface LoginRequest {
-  siape: string;
+  identificador?: string;
+  siape?: string;
   senha: string;
 }
 
 export interface LoginData {
   usuario_id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
+  email?: string;
   nome: string;
   cargo: string;
   access_token: string;
@@ -57,7 +60,8 @@ export type LoginResponse = ApiEnvelope<LoginData>;
 
 export interface Usuario {
   id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
   nome: string;
   cargo: string;
   email: string;
@@ -69,7 +73,8 @@ export interface Usuario {
 
 export interface UsuarioMe {
   id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
   nome: string;
   cargo: string;
   email: string;
@@ -86,7 +91,8 @@ export interface UsuarioMeUpdate {
 }
 
 export interface UsuarioCreate {
-  siape: string;
+  siape?: string;
+  cpf?: string;
   nome: string;
   cargo: string;
   email: string;

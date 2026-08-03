@@ -27,6 +27,7 @@ def get_user_info(current_user: dict = Depends(get_current_user)):
     return {
         "id": current_user.id,
         "siape": current_user.siape,
+        "cpf": getattr(current_user, "cpf", None),
         "nome": current_user.nome,
         "cargo": cargo,
         "email": current_user.email,

@@ -14,6 +14,7 @@ export interface LoggedInUser {
   cargo: string;
   role: AppRole;
   mustChangePassword?: boolean;
+  cpf?: string | null;
 }
 
 function isStrongPassword(password: string) {
@@ -23,7 +24,8 @@ function isStrongPassword(password: string) {
 function mapMeToUser(
   me: {
     id?: number;
-    siape: string;
+    siape?: string | null;
+    cpf?: string | null;
     nome: string;
     cargo: string;
     email: string;
@@ -33,7 +35,8 @@ function mapMeToUser(
 ): LoggedInUser {
   return {
     id: me.id ?? id,
-    siape: me.siape,
+    siape: me.siape ?? "",
+    cpf: me.cpf ?? null,
     name: me.nome,
     email: me.email,
     cargo: me.cargo,
@@ -264,7 +267,7 @@ function LoginScreen({
 }: {
   onLoginSuccess: (user: LoggedInUser) => void;
 }) {
-  const [siape, setSiape] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [pass, setPass] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -273,8 +276,8 @@ function LoginScreen({
     e.preventDefault();
     setError("");
 
-    if (!siape.trim() || !pass.trim()) {
-      setError("Informe SIAPE e senha");
+    if (!identifier.trim() || !pass.trim()) {
+      setError("Informe SIAPE, e-mail ou CPF, e a senha");
       return;
     }
 
@@ -282,7 +285,7 @@ function LoginScreen({
 
     try {
       const response = await apiClient.login({
-        siape: siape.trim(),
+        identificador: identifier.trim(),
         senha: pass.trim(),
       });
 
@@ -296,10 +299,10 @@ function LoginScreen({
         });
         return;
       }
-      setError(response.message || "SIAPE ou senha inválidos");
+      setError(response.message || "Identificador ou senha inválidos");
     } catch (err) {
       apiClient.clearToken();
-      setError(err instanceof Error ? err.message : "SIAPE ou senha inválidos");
+      setError(err instanceof Error ? err.message : "Identificador ou senha inválidos");
     } finally {
       setLoading(false);
     }
@@ -367,13 +370,13 @@ function LoginScreen({
           </p>
 
           <p className="text-sm text-muted-foreground mb-6">
-            Acesse o sistema com suas credenciais institucionais
+            Entre com SIAPE, e-mail institucional ou CPF
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="text-sm font-medium text-foreground block mb-1.5">
-                Matrícula SIAPE
+                SIAPE, e-mail ou CPF
               </label>
 
               <div className="relative">
@@ -384,9 +387,10 @@ function LoginScreen({
 
                 <input
                   type="text"
-                  value={siape}
-                  onChange={(e) => setSiape(e.target.value)}
-                  placeholder="Informe seu SIAPE"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="Ex: 1234567, email@ifms.edu.br ou CPF"
+                  autoComplete="username"
                   className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-border bg-input-background text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-accent transition-all"
                 />
               </div>

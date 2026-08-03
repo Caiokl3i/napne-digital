@@ -359,7 +359,7 @@ const toStaffMember = (usuario: BackendUsuario): StaffMember | null => {
       name: usuario.nome,
       role: "Coordenador",
       email: usuario.email,
-      siape: usuario.siape,
+      siape: usuario.siape || "—",
       status,
       students: [],
     };
@@ -371,7 +371,7 @@ const toStaffMember = (usuario: BackendUsuario): StaffMember | null => {
       name: usuario.nome,
       role: "Acompanhante",
       email: usuario.email,
-      siape: usuario.siape,
+      siape: usuario.siape || (usuario.cpf ? `CPF ${usuario.cpf}` : "—"),
       status,
       students: [],
     };
@@ -1669,6 +1669,7 @@ function CorpoDocenteView({
   };
   const [newEmail, setNewEmail] = useState('');
   const [newSiape, setNewSiape] = useState('');
+  const [newCpf, setNewCpf] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [requestMessage, setRequestMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -1676,11 +1677,25 @@ function CorpoDocenteView({
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setRequestMessage("");
-    if (!newName.trim() || !newEmail.trim() || !newSiape.trim()) return;
+    if (!newName.trim() || !newEmail.trim()) return;
 
     const siapeDigits = newSiape.replace(/\D/g, "");
-    if (siapeDigits.length !== 7) {
+    const cpfDigits = newCpf.replace(/\D/g, "");
+
+    if (siapeDigits && siapeDigits.length !== 7) {
       setRequestMessage("O SIAPE deve ter exatamente 7 dígitos.");
+      return;
+    }
+    if (cpfDigits && (cpfDigits.length !== 11 || /^(\d)\1+$/.test(cpfDigits))) {
+      setRequestMessage("Informe um CPF válido com 11 dígitos.");
+      return;
+    }
+    if (!siapeDigits && !cpfDigits) {
+      setRequestMessage("Informe SIAPE ou CPF (externos podem usar apenas CPF).");
+      return;
+    }
+    if (newCargo === "Coordenador" && !siapeDigits) {
+      setRequestMessage("Coordenador deve possuir SIAPE.");
       return;
     }
     if (newPassword.trim() && newPassword.trim().length < 8) {
@@ -1697,7 +1712,8 @@ function CorpoDocenteView({
         nome: newName.trim(),
         cargo: newCargo,
         email: newEmail.trim(),
-        siape: siapeDigits,
+        ...(siapeDigits ? { siape: siapeDigits } : {}),
+        ...(cpfDigits ? { cpf: cpfDigits } : {}),
         ...(newPassword.trim() ? { senha: newPassword.trim() } : {}),
       });
 
@@ -1715,6 +1731,7 @@ function CorpoDocenteView({
       setNewName("");
       setNewEmail("");
       setNewSiape("");
+      setNewCpf("");
       setNewPassword("");
       setIsModalOpen(false);
       if (temporaryPassword) {
@@ -2002,7 +2019,7 @@ function CorpoDocenteView({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">SIAPE</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SIAPE (opcional se houver CPF)</label>
                   <input 
                     type="text" 
                     value={newSiape}
@@ -2011,9 +2028,8 @@ function CorpoDocenteView({
                     inputMode="numeric"
                     maxLength={7}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
                   />
-                  <p className="text-[10px] text-gray-500 mt-1">No primeiro acesso o usuário será obrigado a trocar a senha temporária.</p>
+                  <p className="text-[10px] text-gray-500 mt-1">Externos sem SIAPE podem entrar com CPF ou e-mail.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
@@ -2028,6 +2044,19 @@ function CorpoDocenteView({
                     </option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">CPF (opcional se houver SIAPE)</label>
+                <input
+                  type="text"
+                  value={newCpf}
+                  onChange={(e) => setNewCpf(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                  placeholder="11 dígitos"
+                  inputMode="numeric"
+                  maxLength={11}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
 
               <div>
@@ -3604,7 +3633,7 @@ function ProfileScreen() {
       setEmail(updated.email);
       setCargo(updated.cargo);
       setStatus(updated.status);
-      setSiape(updated.siape);
+      setSiape(updated.siape || "");
       setIsEditing(false);
       resetPasswordFields();
       setProfileMessageType("success");
@@ -3630,7 +3659,7 @@ function ProfileScreen() {
         setEmail(me.email);
         setCargo(me.cargo);
         setStatus(me.status);
-        setSiape(me.siape);
+        setSiape(me.siape || "");
       } catch (error) {
         if (active) {
           setProfileMessage(error instanceof Error ? error.message : "Erro ao carregar perfil");
@@ -3756,7 +3785,7 @@ function ProfileScreen() {
 
             <div>
               <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">SIAPE</label>
-              <p className="text-sm text-foreground font-mono">{siape}</p>
+              <p className="text-sm text-foreground font-mono">{siape || "—"}</p>
               {isEditing && (
                 <p className="text-[10px] text-muted-foreground mt-1">O SIAPE é único e não pode ser alterado.</p>
               )}

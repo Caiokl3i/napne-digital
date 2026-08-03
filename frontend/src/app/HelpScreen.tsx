@@ -34,7 +34,7 @@ const TOPICS: HelpTopic[] = [
     title: "Como entrar no sistema",
     icon: Lock,
     steps: [
-      "Acesse a tela de login e informe o SIAPE (7 dígitos) e a senha.",
+      "Acesse a tela de login e informe SIAPE (7 dígitos), e-mail institucional ou CPF (11 dígitos), além da senha.",
       "Se for o primeiro acesso, o sistema bloqueará a navegação e pedirá uma nova senha forte (mínimo 8 caracteres, com letras e números).",
       "Após redefinir a senha, você entra normalmente na Visão Geral.",
     ],
@@ -94,7 +94,7 @@ const TOPICS: HelpTopic[] = [
     icon: Shield,
     steps: [
       "Somente o coordenador acessa Corpo Docente.",
-      "Cadastre acompanhantes com nome, SIAPE, e-mail e senha temporária (ou deixe o sistema gerar).",
+      "Cadastre acompanhantes com nome, e-mail e SIAPE e/ou CPF. Senha temporária pode ser informada ou gerada pelo sistema.",
       "Anote a senha temporária exibida após o cadastro e entregue ao servidor.",
       "No primeiro login, o novo usuário será obrigado a trocar a senha.",
       "Desative acompanhantes quando deixarem de atuar no NAPNE.",
@@ -116,9 +116,9 @@ const TOPICS: HelpTopic[] = [
 const FAQS: FaqItem[] = [
   {
     id: "faq-siape",
-    question: "Esqueci minha senha. O que faço?",
+    question: "Posso entrar sem SIAPE?",
     answer:
-      "Solicite ao coordenador do NAPNE o auxílio para redefinição ou novo cadastro com senha temporária. No primeiro acesso seguinte, o sistema exige a criação de uma senha pessoal.",
+      "Sim. O login aceita SIAPE, e-mail institucional ou CPF. Acompanhantes externos podem ser cadastrados só com CPF e e-mail. Em caso de esquecimento de senha, solicite ao coordenador uma nova senha temporária.",
   },
   {
     id: "faq-nao-vejo-aluno",
