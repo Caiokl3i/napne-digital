@@ -5,11 +5,12 @@ import {
   Clock, Upload, CheckCircle, AlertCircle, X, ChevronRight,
   Eye, Download, User, LogOut, BookOpen, Home,
   Phone, Mail, Shield, Star, Activity, ChevronLeft,
-  ArrowLeft, IdCard, GraduationCap, Edit2, Save, Trash2,
+  ArrowLeft, IdCard, GraduationCap, Edit2, Save, Trash2, HelpCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "../services/api";
 import type { LoggedInUser } from "./App";
+import HelpScreen from "./HelpScreen";
 import type {
   Aluno as BackendAluno,
   Atendimento as BackendAtendimento,
@@ -65,7 +66,7 @@ const staffTimelineLabel = (
   return `${role}: ${name}`;
 };
 
-type Screen = "overview" | "activityHistory" | "students" | "servers" | "record" | "log" | "meetings" | "profile";
+type Screen = "overview" | "activityHistory" | "students" | "servers" | "record" | "log" | "meetings" | "profile" | "help";
 type AppMode = "coordenador" | "acompanhante";
 type UserRole = "Coordenador" | "Acompanhante";
 type MeetingStatus = "Agendada" | "Concluída" | "Pendente";
@@ -453,6 +454,7 @@ const NAV_ITEMS_COORDENADOR = [
   { id: "servers", label: "Corpo Docente", icon: Users },
   { id: "log", label: "Atendimentos", icon: Activity },
   { id: "meetings", label: "Reuniões", icon: CalendarDays },
+  { id: "help", label: "Ajuda", icon: HelpCircle },
 ];
 
 const NAV_ITEMS_ACOMPANHANTE = [
@@ -460,6 +462,7 @@ const NAV_ITEMS_ACOMPANHANTE = [
   { id: "students", label: "Alunos", icon: Users },
   { id: "log", label: "Atendimentos", icon: Activity },
   { id: "meetings", label: "Reuniões", icon: CalendarDays },
+  { id: "help", label: "Ajuda", icon: HelpCircle },
 ];
 
 function Sidebar({
@@ -4006,6 +4009,7 @@ export default function App({
     meetings: "Reuniões",
     profile: "Meu Perfil",
     record: "Prontuário",
+    help: "Ajuda / FAQ",
   };
 
   return (
@@ -4121,6 +4125,7 @@ export default function App({
             />
           )}
           {activeNav === "profile" && <ProfileScreen />}
+          {activeNav === "help" && <HelpScreen mode={mode} />}
         </main>
       </div>
 
