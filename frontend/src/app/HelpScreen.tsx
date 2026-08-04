@@ -72,7 +72,7 @@ const TOPICS: HelpTopic[] = [
       "Clique para registrar um novo atendimento e selecione o aluno.",
       "Informe data e descrição; o registro entra no prontuário do estudante.",
       "Após salvar, o modal fecha e um aviso de sucesso confirma a operação.",
-      "Quando precisar, edite a ATA/descrição do atendimento na listagem.",
+      "Edite a ATA na listagem e use Exportar PDF para baixar o documento com selo de autenticação digital (hash).",
     ],
   },
   {

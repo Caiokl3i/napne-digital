@@ -511,6 +511,28 @@ class ApiClient {
     return this.request<Atendimento>(`/atendimentos/${id}`, "PATCH", data);
   }
 
+  async downloadAtendimentoAtaPdf(id: number): Promise<Blob> {
+    const token = this.getToken();
+    const response = await fetch(`${this.baseUrl}/atendimentos/${id}/ata.pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (response.status === 401) {
+      this.clearToken();
+    }
+
+    if (!response.ok) {
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("application/json")) {
+        const payload = await response.json();
+        throw new Error(formatApiError(payload, response.status));
+      }
+      throw new Error(`Erro ${response.status} ao exportar ATA`);
+    }
+
+    return response.blob();
+  }
+
   async getSolicitacoes(params?: { turma_id?: number; aluno_id?: number; status?: string }): Promise<Solicitacao[]> {
     const search = new URLSearchParams();
     if (params?.turma_id) search.set("turma_id", String(params.turma_id));

@@ -2291,8 +2291,10 @@ function AtendimentoAtaField({
 }) {
   const [draft, setDraft] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [message, setMessage] = useState("");
   const isDirty = draft.trim() !== value.trim();
+  const canExport = value.trim().length >= 3 && !isDirty;
 
   useEffect(() => {
     setDraft(value);
@@ -2318,6 +2320,31 @@ function AtendimentoAtaField({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (!canExport) {
+      setMessage("Salve a ATA antes de exportar o PDF.");
+      return;
+    }
+    setMessage("");
+    setIsExporting(true);
+    try {
+      const blob = await apiClient.downloadAtendimentoAtaPdf(atendimentoId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `ata-atendimento-${atendimentoId}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast.success("PDF da ATA exportado com selo digital.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Erro ao exportar PDF");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="mt-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -2336,20 +2363,32 @@ function AtendimentoAtaField({
         placeholder="Registre aqui o relato do atendimento. Esta ATA pode ser editada a qualquer momento."
         className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y leading-relaxed min-h-[96px]"
       />
-      <div className="flex items-center justify-between gap-2">
-        <p className={`text-[11px] ${message.includes("salva") ? "text-emerald-600" : message ? "text-red-600" : "text-transparent"}`}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className={`text-[11px] ${message.includes("salva") || message.includes("PDF") ? "text-emerald-600" : message ? "text-red-600" : "text-transparent"}`}>
           {message || "."}
         </p>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!isDirty || isSaving}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-          style={{ background: "var(--accent)" }}
-        >
-          <Save size={12} />
-          {isSaving ? "Salvando..." : "Salvar ATA"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={!canExport || isExporting}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-border hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Exportar PDF com selo de autenticação digital"
+          >
+            <Download size={12} />
+            {isExporting ? "Gerando PDF..." : "Exportar PDF"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!isDirty || isSaving}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ background: "var(--accent)" }}
+          >
+            <Save size={12} />
+            {isSaving ? "Salvando..." : "Salvar ATA"}
+          </button>
+        </div>
       </div>
     </div>
   );
