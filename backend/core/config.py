@@ -27,3 +27,23 @@ CORS_ORIGINS = _parse_cors_origins(
 
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
 APP_PORT = int(os.getenv("APP_PORT", 8000))
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on", "sim"}
+
+
+# SMTP / notificações por e-mail
+SMTP_ENABLED = _env_bool("SMTP_ENABLED", False)
+# Quando SMTP real está off, imprime o conteúdo no console (útil em demos locais)
+SMTP_CONSOLE = _env_bool("SMTP_CONSOLE", True)
+SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "NAPNE Digital").strip() or "NAPNE Digital"
+SMTP_USE_TLS = _env_bool("SMTP_USE_TLS", True)

@@ -199,10 +199,19 @@ export interface ReuniaoCreate {
   recorrencia_quantidade?: number;
 }
 
+export interface EmailNotificationMeta {
+  status: "sent" | "console" | "disabled" | "partial" | "failed" | "skipped" | string;
+  destinatarios?: string[];
+  enviados?: number;
+  erros?: string[];
+  assunto?: string | null;
+}
+
 export interface ReuniaoCreateResult extends Reuniao {
   ocorrencias_criadas?: number;
   recorrencia?: string;
   reunioes?: Reuniao[];
+  notificacao_email?: EmailNotificationMeta | null;
 }
 
 export type ReuniaoUpdate = Partial<Omit<ReuniaoCreate, "turma_id" | "recorrencia" | "recorrencia_quantidade"> & { status: string; responsavel_id: number | null }>;
@@ -238,6 +247,7 @@ export interface Atendimento {
   tipo: string;
   descricao?: string | null;
   data_atendimento: string;
+  notificacao_email?: EmailNotificationMeta | null;
 }
 
 export interface AtendimentoCreate {

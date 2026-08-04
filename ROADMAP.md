@@ -126,7 +126,7 @@ Este documento consolida as recomendações da pré-banca e as ordena por **faci
 |---|---|
 | **Recomendação** | Avisar participantes ao agendar reunião/atendimento. |
 | **Ação técnica** | Enviar e-mail (SMTP) com detalhes do compromisso no momento do agendamento. |
-| **Situação hoje** | Sem serviço de e-mail configurado. |
+| **Situação hoje** | Serviço SMTP configurável (`SMTP_*`); avisos em reuniões/atendimentos; modo console para demos locais. |
 | **Nota** | Separado do Google Calendar: SMTP sozinho já entrega valor com menos complexidade. |
 
 ### 12. Estudo de viabilidade econômica — 📄 Documento

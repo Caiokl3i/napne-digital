@@ -15,6 +15,7 @@ from models import (
 )
 from schemas import ReuniaoCreate, ReuniaoUpdate
 from core.dependencies import usuario_tem_acesso_turma
+from services.email_service import notify_reuniao_agendada
 from utils import error_message, success_message
 
 DEFAULT_INICIO = time(9, 0)
@@ -154,12 +155,30 @@ def create_reuniao_service(data: ReuniaoCreate, usuario: Usuario, db: Session):
 
     items = [_reuniao_data(r, db) for r in criadas]
     primeira = items[0]
+
+    aluno = db.query(Aluno).filter(Aluno.id == turma.aluno_id).first()
+    responsavel = db.query(Usuario).filter(Usuario.id == responsavel_id).first()
+    notificacao = None
+    if aluno:
+        notificacao = notify_reuniao_agendada(
+            db=db,
+            aluno=aluno,
+            responsavel=responsavel,
+            agendado_por=usuario,
+            tipo=data.titulo,
+            descricao=data.descricao,
+            datas=datas,
+            horario_inicio=inicio,
+            horario_fim=fim,
+        ).to_dict()
+
     return success_message(
         data={
             **primeira,
             "ocorrencias_criadas": len(items),
             "recorrencia": data.recorrencia,
             "reunioes": items,
+            "notificacao_email": notificacao,
         },
         message=(
             "Reunião agendada com sucesso"

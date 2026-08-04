@@ -9,6 +9,7 @@ import {
   Shield,
   Lock,
   Search,
+  Mail,
 } from "lucide-react";
 
 type AppMode = "coordenador" | "acompanhante" | "super_admin";
@@ -74,6 +75,7 @@ const TOPICS: HelpTopic[] = [
       "Informe data e descrição; o registro entra no prontuário do estudante.",
       "Após salvar, o modal fecha e um aviso de sucesso confirma a operação.",
       "Edite a ATA na listagem e use Exportar PDF para baixar o documento com selo de autenticação digital (hash).",
+      "O registro dispara notificação por e-mail aos envolvidos (modo console ou SMTP conforme .env).",
     ],
   },
   {
@@ -86,6 +88,7 @@ const TOPICS: HelpTopic[] = [
       "Escolha aluno, data, horário, tipo e acompanhante responsável.",
       "Opcional: defina recorrência (diária, semanal, quinzenal ou mensal) e a quantidade de ocorrências.",
       "Salve: o formulário fecha automaticamente e as reuniões aparecem no calendário.",
+      "Ao agendar, o sistema gera notificações por e-mail (responsável, coordenação e responsável legal, se houver e-mail). Com SMTP_CONSOLE, o conteúdo aparece no terminal do backend.",
       "Clique em uma reunião existente para ver os detalhes.",
     ],
   },
@@ -101,6 +104,18 @@ const TOPICS: HelpTopic[] = [
       "No primeiro login, o novo usuário será obrigado a trocar a senha.",
       "Desative acompanhantes quando deixarem de atuar no NAPNE.",
       "A substituição do Coordenador do NAPNE é feita pelo Super-Administrador (Suporte/TI), não por este menu.",
+    ],
+  },
+  {
+    id: "email-smtp",
+    title: "Notificações por e-mail",
+    icon: Mail,
+    steps: [
+      "Ao registrar um atendimento ou agendar uma reunião, o backend monta um aviso com os detalhes do compromisso.",
+      "Destinatários típicos: quem registrou, o responsável do evento, coordenador(es) ativo(s) e o responsável legal do aluno (se tiver e-mail).",
+      "Em desenvolvimento, com SMTP_CONSOLE=true, o e-mail é impresso no console da API (sem precisar de servidor real).",
+      "Para produção, defina SMTP_ENABLED=true e as variáveis SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD e SMTP_FROM no .env.",
+      "Falha de envio não cancela o agendamento — o registro pedagógico é preservado.",
     ],
   },
   {

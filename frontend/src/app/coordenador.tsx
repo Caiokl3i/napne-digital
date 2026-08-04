@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { apiClient } from "../services/api";
 import type { LoggedInUser } from "./App";
 import HelpScreen from "./HelpScreen";
+import { notifyEmailToast } from "../lib/notifyEmail";
 import type {
   Aluno as BackendAluno,
   Atendimento as BackendAtendimento,
@@ -2144,7 +2145,7 @@ function AtendimentoModal({
         setRequestMessage("Selecione um aluno válido.");
         return;
       }
-      await apiClient.createAtendimento({
+      const created = await apiClient.createAtendimento({
         aluno_id: Number(student.id),
         tipo: ATENDIMENTO_TIPO,
         descricao: description.trim(),
@@ -2152,9 +2153,10 @@ function AtendimentoModal({
         responsavel_id:
           mode === "coordenador" ? Number(responsavelId) : Number(currentUser.id),
       });
+      toast.success("Atendimento registrado com sucesso.");
+      notifyEmailToast(created.notificacao_email);
       await onSaved();
       onClose();
-      toast.success("Atendimento registrado com sucesso.");
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao registrar atendimento");
     } finally {
@@ -3051,7 +3053,7 @@ function LogScreen({
     if (!description.trim()) return;
     setRequestMessage("");
     try {
-      await apiClient.createAtendimento({
+      const created = await apiClient.createAtendimento({
         aluno_id: Number(student.id),
         tipo: ATENDIMENTO_TIPO,
         descricao: description.trim(),
@@ -3062,6 +3064,7 @@ function LogScreen({
       await onReload();
       setSaved(true);
       setDescription("");
+      notifyEmailToast(created.notificacao_email);
       setTimeout(() => setSaved(false), 3000);
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao registrar atendimento");
@@ -3336,6 +3339,7 @@ function MeetingsScreen({
           ? `${total} reuniões agendadas com sucesso (recorrência).`
           : "Reunião agendada com sucesso."
       );
+      notifyEmailToast(created.notificacao_email);
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : "Erro ao agendar reunião");
     }

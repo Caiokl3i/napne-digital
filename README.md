@@ -51,8 +51,8 @@ O NAPNE Digital oferece:
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | **Alunos**        | Cadastro com dados pessoais, necessidade especial, CID, turma, responsável legal e acompanhante vinculado |
 | **Prontuário**    | Visão consolidada do aluno: histórico de atendimentos, documentação e linha do tempo                      |
-| **Atendimentos**  | Registro de sessões com ATA editável após a criação                                                       |
-| **Reuniões**      | Agendamento, agenda da semana e acompanhamento de status                                                  |
+| **Atendimentos**  | Registro de sessões com ATA editável; notificação por e-mail aos envolvidos                         |
+| **Reuniões**      | Agendamento (com recorrência), agenda da semana e e-mail de aviso no momento do agendamento         |
 | **Corpo docente** | Cadastro e desativação de acompanhantes *(coordenador)*; troca do Coordenador via Super-Administrador |
 | **Perfil**        | Atualização de nome e e-mail, troca de senha; SIAPE não pode ser alterado                                 |
 | **Coordenação**   | Super-Administrador define/substitui o Coordenador do NAPNE (sem operar o dia a dia pedagógico)          |
@@ -215,6 +215,13 @@ Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troc
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Duração do token               | `60`                    |
 | `CORS_ORIGINS`                | Origens permitidas do frontend | `http://localhost:5173` |
 | `APP_PORT`                    | Porta da API                   | `8000`                  |
+| `SMTP_ENABLED`                | Envia e-mails reais via SMTP   | `false`                 |
+| `SMTP_CONSOLE`                | Imprime e-mails no terminal    | `true`                  |
+| `SMTP_HOST` / `SMTP_PORT`     | Servidor SMTP                  | — / `587`               |
+| `SMTP_USER` / `SMTP_PASSWORD` | Credenciais SMTP               | —                       |
+| `SMTP_FROM`                   | Remetente (`From`)             | —                       |
+| `SMTP_FROM_NAME`              | Nome do remetente              | `NAPNE Digital`         |
+| `SMTP_USE_TLS`                | STARTTLS                      | `true`                  |
 
 
 
