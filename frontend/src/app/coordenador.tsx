@@ -5,10 +5,13 @@ import {
   Clock, Upload, CheckCircle, AlertCircle, X, ChevronRight,
   Eye, Download, User, LogOut, BookOpen, Home,
   Phone, Mail, Shield, Star, Activity, ChevronLeft,
-  ArrowLeft, IdCard, GraduationCap, Edit2, Save, Trash2,
+  ArrowLeft, IdCard, GraduationCap, Edit2, Save, Trash2, HelpCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import { apiClient } from "../services/api";
 import type { LoggedInUser } from "./App";
+import HelpScreen from "./HelpScreen";
+import { notifyEmailToast } from "../lib/notifyEmail";
 import type {
   Aluno as BackendAluno,
   Atendimento as BackendAtendimento,
@@ -18,9 +21,16 @@ import type {
   Documentacao,
 } from "../services/api";
 import { appRoleLabel, cargoDisplayLabel } from "../lib/auth";
+import {
+  DEFAULT_NIVEL_ENSINO,
+  NIVEIS_ENSINO,
+  cursosDoNivel,
+  inferNivelFromCurso,
+  periodosPorNivel,
+} from "../lib/niveisEnsino";
 
-
-const COURSE_SEMESTERS = Array.from({ length: 6 }, (_, i) => `${i + 1}º Semestre`);
+const DEFAULT_COURSE = cursosDoNivel(DEFAULT_NIVEL_ENSINO)[0] ?? "Técnico em Informática";
+const DEFAULT_PERIOD = periodosPorNivel(DEFAULT_NIVEL_ENSINO)[0] ?? "1º Semestre";
 const DOCUMENT_TYPES = ["anamnese - familia", "anamnese - estudante", "PEI"] as const;
 const ATENDIMENTO_TIPO = "Atendimento Individual";
 
@@ -57,7 +67,7 @@ const staffTimelineLabel = (
   return `${role}: ${name}`;
 };
 
-type Screen = "overview" | "students" | "servers" | "record" | "log" | "meetings" | "profile";
+type Screen = "overview" | "activityHistory" | "students" | "servers" | "record" | "log" | "meetings" | "profile" | "help";
 type AppMode = "coordenador" | "acompanhante";
 type UserRole = "Coordenador" | "Acompanhante";
 type MeetingStatus = "Agendada" | "Concluída" | "Pendente";
@@ -76,6 +86,7 @@ interface Student {
   registration: string;
   need: string;
   needColor: string;
+  educationLevel: string;
   course: string;
   year: string;
   status: "Ativo" | "Acompanhamento" | "Inativo";
@@ -142,6 +153,15 @@ interface RecentActivity {
 type RecentActivityInput = Omit<RecentActivity, "id" | "createdAt" | "date" | "time"> &
   Partial<Pick<RecentActivity, "id" | "createdAt" | "date" | "time">>;
 
+const RECENT_ACTIVITIES_PREVIEW_LIMIT = 10;
+
+const activityKindIcon = (kind: ActivityKind) => {
+  if (kind === "student") return <Users size={14} className="text-emerald-600" />;
+  if (kind === "staff") return <Shield size={14} className="text-blue-600" />;
+  if (kind === "meeting") return <CalendarDays size={14} className="text-indigo-600" />;
+  if (kind === "removal") return <Trash2 size={14} className="text-red-600" />;
+  return <Activity size={14} className="text-amber-600" />;
+};
 // Função utilitária para calcular dias desde última data
 const calculateDaysSince = (dateString?: string): number => {
   if (!dateString) return -1;
@@ -211,6 +231,7 @@ const toStudent = (
   registration: aluno.matricula,
   need: aluno.necessidade_especial,
   needColor: needColorFor(aluno.necessidade_especial),
+  educationLevel: aluno.nivel_ensino || inferNivelFromCurso(aluno.curso),
   course: aluno.curso,
   year: aluno.ano,
   status:
@@ -339,7 +360,7 @@ const toStaffMember = (usuario: BackendUsuario): StaffMember | null => {
       name: usuario.nome,
       role: "Coordenador",
       email: usuario.email,
-      siape: usuario.siape,
+      siape: usuario.siape || "—",
       status,
       students: [],
     };
@@ -351,7 +372,7 @@ const toStaffMember = (usuario: BackendUsuario): StaffMember | null => {
       name: usuario.nome,
       role: "Acompanhante",
       email: usuario.email,
-      siape: usuario.siape,
+      siape: usuario.siape || (usuario.cpf ? `CPF ${usuario.cpf}` : "—"),
       status,
       students: [],
     };
@@ -434,6 +455,7 @@ const NAV_ITEMS_COORDENADOR = [
   { id: "servers", label: "Corpo Docente", icon: Users },
   { id: "log", label: "Atendimentos", icon: Activity },
   { id: "meetings", label: "Reuniões", icon: CalendarDays },
+  { id: "help", label: "Ajuda", icon: HelpCircle },
 ];
 
 const NAV_ITEMS_ACOMPANHANTE = [
@@ -441,6 +463,7 @@ const NAV_ITEMS_ACOMPANHANTE = [
   { id: "students", label: "Alunos", icon: Users },
   { id: "log", label: "Atendimentos", icon: Activity },
   { id: "meetings", label: "Reuniões", icon: CalendarDays },
+  { id: "help", label: "Ajuda", icon: HelpCircle },
 ];
 
 function Sidebar({
@@ -741,17 +764,25 @@ function OverviewScreen({
 
   const nextMeeting = upcomingMeetings[0];
   const nextAtendimento = upcomingAtendimentos[0];
+  // Alunos inativos não geram alertas ativos (desligados, formados, etc.)
+  const activeTrackedStudents = students.filter((student) => student.status !== "Inativo");
+  const inactiveStudentNames = new Set(
+    students.filter((student) => student.status === "Inativo").map((student) => student.name)
+  );
   const overdueMeetings = meetings.filter((meeting) => {
     const meetingDate = parseMeetingDateTime(meeting);
-    return meetingDate < now && meeting.status !== "Concluída";
+    const isOverdue = meetingDate < now && meeting.status !== "Concluída";
+    if (!isOverdue) return false;
+    // Omite reuniões atrasadas vinculadas a alunos inativos
+    return !inactiveStudentNames.has(meeting.studentName);
   });
-  const studentsWithoutPei = students.filter(
+  const studentsWithoutPei = activeTrackedStudents.filter(
     (student) => !careLogs.some((log) =>
       log.studentName === student.name &&
       `${log.type} ${log.text}`.toLowerCase().includes("pei")
     )
   );
-  const studentsWithDocumentPending = students.filter((student) => student.alert);
+  const studentsWithDocumentPending = activeTrackedStudents.filter((student) => student.alert);
   const criticalAlerts = [
     ...overdueMeetings.map((meeting) => ({
       id: `meeting-${meeting.id}`,
@@ -769,16 +800,11 @@ function OverviewScreen({
       description: "Pendência de documento",
     })),
   ];
-  const sortedActivities = [...recentActivities]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 8);
-  const activityIcon = (kind: ActivityKind) => {
-    if (kind === "student") return <Users size={14} className="text-emerald-600" />;
-    if (kind === "staff") return <Shield size={14} className="text-blue-600" />;
-    if (kind === "meeting") return <CalendarDays size={14} className="text-indigo-600" />;
-    if (kind === "removal") return <Trash2 size={14} className="text-red-600" />;
-    return <Activity size={14} className="text-amber-600" />;
-  };
+  const allActivities = [...recentActivities].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+  const sortedActivities = allActivities.slice(0, RECENT_ACTIVITIES_PREVIEW_LIMIT);
+  const hasMoreActivities = allActivities.length > RECENT_ACTIVITIES_PREVIEW_LIMIT;
 
   return (
     <div className="p-6 space-y-6">
@@ -816,14 +842,29 @@ function OverviewScreen({
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 bg-card rounded-lg border border-border">
           <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h2 className="text-sm font-bold text-foreground" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>Atividade Recente</h2>
-            <button className="text-xs font-medium hover:underline" style={{ color: "var(--accent)" }}>Ver todas</button>
+            <div>
+              <h2 className="text-sm font-bold text-foreground" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>Atividade Recente</h2>
+              {allActivities.length > 0 && (
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  Exibindo {sortedActivities.length}
+                  {hasMoreActivities ? ` de ${allActivities.length}` : ""} {sortedActivities.length === 1 ? "item" : "itens"}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNav("activityHistory")}
+              className="text-xs font-medium hover:underline"
+              style={{ color: "var(--accent)" }}
+            >
+              Ver histórico completo
+            </button>
           </div>
           <ul className="divide-y divide-border">
             {sortedActivities.map((activity) => (
               <li key={activity.id} className="px-5 py-3.5 flex gap-4 hover:bg-secondary/30 transition-colors">
                 <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 mt-0.5">
-                  {activityIcon(activity.kind)}
+                  {activityKindIcon(activity.kind)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
@@ -929,6 +970,74 @@ function OverviewScreen({
   );
 }
 
+//  SCREEN: Activity History
+function ActivityHistoryScreen({
+  recentActivities,
+  onBack,
+}: {
+  recentActivities: RecentActivity[];
+  onBack: () => void;
+}) {
+  const sortedActivities = [...recentActivities].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+
+  return (
+    <div className="p-6 space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2
+            className="text-sm font-bold text-foreground"
+            style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}
+          >
+            Histórico completo de atividades
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {sortedActivities.length} {sortedActivities.length === 1 ? "registro" : "registros"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-border hover:bg-secondary transition-colors"
+        >
+          <ChevronLeft size={14} />
+          Voltar à Visão Geral
+        </button>
+      </div>
+
+      <div className="bg-card rounded-lg border border-border">
+        <ul className="divide-y divide-border">
+          {sortedActivities.map((activity) => (
+            <li key={activity.id} className="px-5 py-3.5 flex gap-4 hover:bg-secondary/30 transition-colors">
+              <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 mt-0.5">
+                {activityKindIcon(activity.kind)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">{activity.title}</p>
+                    <p className="text-xs text-muted-foreground">{activity.actor}</p>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground font-mono whitespace-nowrap">
+                    {activity.date} · {activity.time}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">{activity.description}</p>
+              </div>
+            </li>
+          ))}
+          {sortedActivities.length === 0 && (
+            <li className="px-5 py-10 text-center text-sm text-muted-foreground">
+              Nenhuma atividade cadastrada.
+            </li>
+          )}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 //  SCREEN: Students 
 function StudentsScreen({
   students,
@@ -958,8 +1067,9 @@ function StudentsScreen({
   const [newCpf, setNewCpf] = useState("");
   const [newBirthDate, setNewBirthDate] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [newCourse, setNewCourse] = useState("Técnico em Informática");
-  const [newYear, setNewYear] = useState(COURSE_SEMESTERS[0]);
+  const [newNivelEnsino, setNewNivelEnsino] = useState(DEFAULT_NIVEL_ENSINO);
+  const [newCourse, setNewCourse] = useState(DEFAULT_COURSE);
+  const [newYear, setNewYear] = useState(DEFAULT_PERIOD);
   const [newNeed, setNewNeed] = useState("");
   const [newCid, setNewCid] = useState("");
   const [newResponsavel, setNewResponsavel] = useState("");
@@ -967,6 +1077,10 @@ function StudentsScreen({
   const [newHistorico, setNewHistorico] = useState("");
   const [newObservacao, setNewObservacao] = useState("");
   const [newCompanionId, setNewCompanionId] = useState("");
+  const [lgpdConsent, setLgpdConsent] = useState(false);
+  const [lgpdFinalidade, setLgpdFinalidade] = useState(
+    "Acompanhamento pedagógico e inclusão educacional (NAPNE)"
+  );
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [existingResponsavelId, setExistingResponsavelId] = useState<number | null>(null);
   const [removingStudentId, setRemovingStudentId] = useState<string | null>(null);
@@ -984,11 +1098,36 @@ function StudentsScreen({
     newBirthDate !== "";
 
   const isStep2Valid =
+    newNivelEnsino.trim().length >= 1 &&
     newCourse.trim().length >= 1 &&
     newYear.trim().length >= 1 &&
     newNeed.trim().length >= 1;
 
-  const canSaveStudent = isStep1Valid && isStep2Valid;
+  const canSaveStudent =
+    isStep1Valid && isStep2Valid && (Boolean(editingStudentId) || (lgpdConsent && lgpdFinalidade.trim().length > 3));
+
+  const availableCourses = (() => {
+    const base = cursosDoNivel(newNivelEnsino);
+    if (newCourse && !base.includes(newCourse)) {
+      return [newCourse, ...base];
+    }
+    return base;
+  })();
+  const availablePeriods = (() => {
+    const base = periodosPorNivel(newNivelEnsino);
+    if (newYear && !base.includes(newYear)) {
+      return [newYear, ...base];
+    }
+    return base;
+  })();
+
+  const handleNivelChange = (nivel: string) => {
+    setNewNivelEnsino(nivel);
+    const courses = cursosDoNivel(nivel);
+    const periods = periodosPorNivel(nivel);
+    setNewCourse(courses[0] ?? "");
+    setNewYear(periods[0] ?? "");
+  };
 
   const resetStudentForm = () => {
     setNewStudentName("");
@@ -996,8 +1135,9 @@ function StudentsScreen({
     setNewCpf("");
     setNewBirthDate("");
     setNewPhone("");
-    setNewCourse("Técnico em Informática");
-    setNewYear(COURSE_SEMESTERS[0]);
+    setNewNivelEnsino(DEFAULT_NIVEL_ENSINO);
+    setNewCourse(DEFAULT_COURSE);
+    setNewYear(DEFAULT_PERIOD);
     setNewNeed("");
     setNewCid("");
     setNewResponsavel("");
@@ -1005,6 +1145,8 @@ function StudentsScreen({
     setNewHistorico("");
     setNewObservacao("");
     setNewCompanionId("");
+    setLgpdConsent(false);
+    setLgpdFinalidade("Acompanhamento pedagógico e inclusão educacional (NAPNE)");
     setEditingStudentId(null);
     setExistingResponsavelId(null);
     setModalError("");
@@ -1027,7 +1169,7 @@ function StudentsScreen({
     try {
       const [aluno, prontuario] = await Promise.all([
         apiClient.getAluno(Number(student.id)),
-        apiClient.getProntuario(Number(student.id)),
+        apiClient.getProntuario(Number(student.id), { revelar_sensiveis: true }),
       ]);
 
       setNewStudentName(aluno.nome);
@@ -1035,6 +1177,7 @@ function StudentsScreen({
       setNewCpf(aluno.cpf);
       setNewBirthDate(aluno.data_nascimento);
       setNewPhone(aluno.telefone ?? "");
+      setNewNivelEnsino(aluno.nivel_ensino || inferNivelFromCurso(aluno.curso));
       setNewCourse(aluno.curso);
       setNewYear(aluno.ano);
       setNewNeed(aluno.necessidade_especial);
@@ -1080,8 +1223,9 @@ function StudentsScreen({
       if (!newBirthDate) return "Informe a data de nascimento.";
     }
     if (step === 2) {
+      if (!newNivelEnsino.trim()) return "Selecione o nível de ensino.";
       if (!newCourse.trim()) return "Selecione o curso.";
-      if (!newYear.trim()) return "Selecione o semestre.";
+      if (!newYear.trim()) return "Selecione o semestre/período.";
       if (!newNeed.trim()) return "Informe a NEE.";
     }
     return "";
@@ -1098,11 +1242,11 @@ function StudentsScreen({
   };
 
   const needs = ["Todas", "TEA", "TDAH", "Deficiência Visual", "Deficiência Auditiva", "Altas Habilidades", "Dislexia"];
-  const courseFilters = ["Todos", "Técnico em Informática", "Técnico em Eletrotécnica"];
+  const nivelFilters = ["Todos", ...NIVEIS_ENSINO];
   const companions = acompanhantesFromStaff(staffList);
   const filtered = students.filter((s) =>
     matchesStatusFilter(s.status, filterStatus) &&
-    (filterCourse === "Todos" || s.course === filterCourse) &&
+    (filterCourse === "Todos" || s.educationLevel === filterCourse) &&
     (s.name.toLowerCase().includes(search.toLowerCase()) || s.registration.includes(search))
   );
 
@@ -1154,6 +1298,7 @@ function StudentsScreen({
           data_nascimento: newBirthDate,
           cpf: normalizeCpf(newCpf),
           telefone: telefoneContato || undefined,
+          nivel_ensino: newNivelEnsino,
           curso: newCourse,
           ano: newYear,
           necessidade_especial: newNeed,
@@ -1177,6 +1322,7 @@ function StudentsScreen({
           data_nascimento: newBirthDate,
           cpf: normalizeCpf(newCpf),
           telefone: telefoneContato || undefined,
+          nivel_ensino: newNivelEnsino,
           curso: newCourse,
           ano: newYear,
           necessidade_especial: newNeed,
@@ -1184,6 +1330,8 @@ function StudentsScreen({
           observacao: observacaoParts.join("\n\n") || undefined,
           responsavel_id: responsavelId,
           acompanhante_id: selectedCompanion ? Number(selectedCompanion.id) : undefined,
+          consentimento_lgpd: lgpdConsent,
+          finalidade_tratamento: lgpdFinalidade.trim(),
         });
 
         const now = new Date();
@@ -1207,8 +1355,12 @@ function StudentsScreen({
         });
       }
 
+      const wasEditing = Boolean(editingStudentId);
       resetStudentForm();
       setShowModal(false);
+      toast.success(
+        wasEditing ? "Aluno atualizado com sucesso." : "Aluno cadastrado com sucesso."
+      );
     } catch (error) {
       setModalError(
         error instanceof Error
@@ -1263,7 +1415,7 @@ function StudentsScreen({
           <div className="relative">
             <Filter size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <select value={filterCourse} onChange={e => setFilterCourse(e.target.value)} className="pl-9 pr-8 py-2.5 rounded-lg border border-border bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer">
-              {courseFilters.map(course => <option key={course}>{course}</option>)}
+              {nivelFilters.map(nivel => <option key={nivel}>{nivel}</option>)}
             </select>
           </div>
           <button onClick={openCreateModal} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white whitespace-nowrap transition-all hover:opacity-90" style={{ background: "var(--accent)" }}>
@@ -1284,7 +1436,7 @@ function StudentsScreen({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-secondary/30">
-                {["Nome / Matrícula", "NEE", "Curso / Turma", "Ano", "Acompanhante", "Status", "Ações"].map(h => (
+                {["Nome / Matrícula", "NEE", "Nível / Curso", "Período", "Acompanhante", "Status", "Ações"].map(h => (
                   <th key={h} className="text-left px-5 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -1307,7 +1459,10 @@ function StudentsScreen({
                     </div>
                   </td>
                   <td className="px-5 py-3.5"><Badge text={s.need} color={s.needColor} /></td>
-                  <td className="px-5 py-3.5 text-xs text-muted-foreground max-w-xs truncate">{s.course}</td>
+                  <td className="px-5 py-3.5 text-xs text-muted-foreground max-w-xs">
+                    <p className="truncate font-medium text-foreground">{s.educationLevel}</p>
+                    <p className="truncate">{s.course}</p>
+                  </td>
                   <td className="px-5 py-3.5 text-xs text-muted-foreground font-mono">{s.year}</td>
                   <td className="px-5 py-3.5 text-xs text-foreground">{s.companionName || "—"}</td>
                   <td className="px-5 py-3.5"><StatusBadge status={s.status} /></td>
@@ -1398,8 +1553,42 @@ function StudentsScreen({
               )}
               {!isLoadingEdit && modalStep === 2 && (
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className="text-xs font-medium text-foreground block mb-1">Curso *</label><select value={newCourse} onChange={e => setNewCourse(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"><option>Técnico em Informática</option><option>Técnico em Eletrotécnica</option></select></div>
-                  <div><label className="text-xs font-medium text-foreground block mb-1">Semestre *</label><select value={newYear} onChange={e => setNewYear(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring">{COURSE_SEMESTERS.map((semester) => <option key={semester}>{semester}</option>)}</select></div>
+                  <div className="col-span-2">
+                    <label className="text-xs font-medium text-foreground block mb-1">Nível de ensino *</label>
+                    <select
+                      value={newNivelEnsino}
+                      onChange={(e) => handleNivelChange(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {NIVEIS_ENSINO.map((nivel) => (
+                        <option key={nivel} value={nivel}>{nivel}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Curso *</label>
+                    <select
+                      value={newCourse}
+                      onChange={(e) => setNewCourse(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {availableCourses.map((course) => (
+                        <option key={course} value={course}>{course}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground block mb-1">Semestre / Período *</label>
+                    <select
+                      value={newYear}
+                      onChange={(e) => setNewYear(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      {availablePeriods.map((period) => (
+                        <option key={period} value={period}>{period}</option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="col-span-2">
                     <label className="text-xs font-medium text-foreground block mb-1">NEE *</label>
                     <input
@@ -1420,6 +1609,44 @@ function StudentsScreen({
                   <div><label className="text-xs font-medium text-foreground block mb-1">E-mail do Responsável</label><input type="email" value={newResponsavelEmail} onChange={e => setNewResponsavelEmail(e.target.value)} placeholder="email@exemplo.com" className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" /></div>
                   <div><label className="text-xs font-medium text-foreground block mb-1">Histórico Médico / Diagnóstico Resumido</label><textarea value={newHistorico} onChange={e => setNewHistorico(e.target.value)} rows={3} placeholder="Descreva o histórico do aluno..." className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
                   <div><label className="text-xs font-medium text-foreground block mb-1">Observações / Preferências de Comunicação</label><textarea value={newObservacao} onChange={e => setNewObservacao(e.target.value)} rows={2} placeholder="Outras informações relevantes..." className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
+                  {!editingStudentId && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-foreground">LGPD — consentimento e finalidade</p>
+                      <div>
+                        <label className="text-xs font-medium text-foreground block mb-1">Finalidade do tratamento</label>
+                        <select
+                          value={lgpdFinalidade}
+                          onChange={(e) => setLgpdFinalidade(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm"
+                        >
+                          <option value="Acompanhamento pedagógico e inclusão educacional (NAPNE)">
+                            Acompanhamento pedagógico e inclusão educacional (NAPNE)
+                          </option>
+                          <option value="Elaboração e execução de PEI / plano de atendimento">
+                            Elaboração e execução de PEI / plano de atendimento
+                          </option>
+                          <option value="Registro de atendimentos psicopedagógicos e documentação de apoio">
+                            Registro de atendimentos psicopedagógicos e documentação de apoio
+                          </option>
+                          <option value="Comunicação de agenda e reuniões com a equipe e responsável legal">
+                            Comunicação de agenda e reuniões com a equipe e responsável legal
+                          </option>
+                        </select>
+                      </div>
+                      <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={lgpdConsent}
+                          onChange={(e) => setLgpdConsent(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          Declaro que há autorização/consentimento do responsável legal (ou do aluno, quando aplicável)
+                          para o tratamento dos dados pessoais e sensíveis neste cadastro, conforme a LGPD.
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1480,16 +1707,14 @@ function CorpoDocenteView({
 
   // Estados para o formulário de cadastro
   const [newName, setNewName] = useState('');
-  const [newCargo, setNewCargo] = useState<"Acompanhante" | "Coordenador">("Acompanhante");
-  const coordenadorCount = staffList.filter((m) => m.role === "Coordenador").length;
 
   const openAddMemberModal = () => {
-    setNewCargo("Acompanhante");
     setRequestMessage("");
     setIsModalOpen(true);
   };
   const [newEmail, setNewEmail] = useState('');
   const [newSiape, setNewSiape] = useState('');
+  const [newCpf, setNewCpf] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [requestMessage, setRequestMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -1497,29 +1722,36 @@ function CorpoDocenteView({
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setRequestMessage("");
-    if (!newName.trim() || !newEmail.trim() || !newSiape.trim() || !newPassword.trim()) return;
+    if (!newName.trim() || !newEmail.trim()) return;
 
     const siapeDigits = newSiape.replace(/\D/g, "");
-    if (siapeDigits.length !== 7) {
+    const cpfDigits = newCpf.replace(/\D/g, "");
+
+    if (siapeDigits && siapeDigits.length !== 7) {
       setRequestMessage("O SIAPE deve ter exatamente 7 dígitos.");
       return;
     }
-    if (newPassword.trim().length < 8) {
-      setRequestMessage("A senha inicial deve ter no mínimo 8 caracteres.");
+    if (cpfDigits && (cpfDigits.length !== 11 || /^(\d)\1+$/.test(cpfDigits))) {
+      setRequestMessage("Informe um CPF válido com 11 dígitos.");
       return;
     }
-    if (newCargo === "Coordenador" && coordenadorCount >= 1) {
-      setRequestMessage("Já existe um coordenador cadastrado. A equipe NAPNE tem apenas 1 coordenador.");
+    if (!siapeDigits && !cpfDigits) {
+      setRequestMessage("Informe SIAPE ou CPF (externos podem usar apenas CPF).");
+      return;
+    }
+    if (newPassword.trim() && newPassword.trim().length < 8) {
+      setRequestMessage("A senha temporária deve ter no mínimo 8 caracteres (ou deixe em branco para gerar).");
       return;
     }
     try {
       setIsSaving(true);
       const created = await apiClient.createUsuario({
         nome: newName.trim(),
-        cargo: newCargo,
+        cargo: "Acompanhante",
         email: newEmail.trim(),
-        siape: siapeDigits,
-        senha: newPassword.trim(),
+        ...(siapeDigits ? { siape: siapeDigits } : {}),
+        ...(cpfDigits ? { cpf: cpfDigits } : {}),
+        ...(newPassword.trim() ? { senha: newPassword.trim() } : {}),
       });
 
       const member = toStaffMember(created);
@@ -1532,11 +1764,20 @@ function CorpoDocenteView({
           actor: "Coordenação",
         });
       }
+      const temporaryPassword = created.senha_temporaria;
       setNewName("");
       setNewEmail("");
       setNewSiape("");
+      setNewCpf("");
       setNewPassword("");
       setIsModalOpen(false);
+      if (temporaryPassword) {
+        toast.success(
+          `Membro cadastrado. Senha temporária: ${temporaryPassword} (troca obrigatória no 1º acesso)`
+        );
+      } else {
+        toast.success("Membro do corpo docente cadastrado com sucesso.");
+      }
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao cadastrar usuário");
     } finally {
@@ -1675,7 +1916,7 @@ function CorpoDocenteView({
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Equipe e Corpo Docente</h2>
-          <p className="text-xs text-gray-500 mt-0.5">Gerencie os acessos, cargos e visualize as turmas de cada profissional.</p>
+          <p className="text-xs text-gray-500 mt-0.5">Cadastre e desative acompanhantes. A troca do Coordenador do NAPNE é feita pelo Super-Administrador (Suporte/TI).</p>
         </div>
         <button 
           onClick={openAddMemberModal}
@@ -1815,7 +2056,7 @@ function CorpoDocenteView({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">SIAPE</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SIAPE (opcional se houver CPF)</label>
                   <input 
                     type="text" 
                     value={newSiape}
@@ -1824,23 +2065,31 @@ function CorpoDocenteView({
                     inputMode="numeric"
                     maxLength={7}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
                   />
-                  <p className="text-[10px] text-gray-500 mt-1">O acompanhante usará o SIAPE e a senha inicial para entrar no sistema.</p>
+                  <p className="text-[10px] text-gray-500 mt-1">Externos sem SIAPE podem entrar com CPF ou e-mail.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
-                  <select
-                    value={newCargo}
-                    onChange={(e) => setNewCargo(e.target.value as "Acompanhante" | "Coordenador")}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Acompanhante">Acompanhante</option>
-                    <option value="Coordenador" disabled={coordenadorCount >= 1}>
-                      Coordenador{coordenadorCount >= 1 ? " (já cadastrado)" : ""}
-                    </option>
-                  </select>
+                  <input
+                    type="text"
+                    value="Acompanhante"
+                    readOnly
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700"
+                  />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">CPF (opcional se houver SIAPE)</label>
+                <input
+                  type="text"
+                  value={newCpf}
+                  onChange={(e) => setNewCpf(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                  placeholder="11 dígitos"
+                  inputMode="numeric"
+                  maxLength={11}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
 
               <div>
@@ -1856,15 +2105,17 @@ function CorpoDocenteView({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Senha inicial</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Senha temporária (opcional)</label>
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder="Deixe em branco para o sistema gerar"
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
                 />
+                <p className="text-[10px] text-gray-500 mt-1">
+                  Se informado, anote e entregue ao servidor. A troca será exigida no primeiro login.
+                </p>
               </div>
 
               {requestMessage && (
@@ -1941,7 +2192,7 @@ function AtendimentoModal({
         setRequestMessage("Selecione um aluno válido.");
         return;
       }
-      await apiClient.createAtendimento({
+      const created = await apiClient.createAtendimento({
         aluno_id: Number(student.id),
         tipo: ATENDIMENTO_TIPO,
         descricao: description.trim(),
@@ -1949,6 +2200,8 @@ function AtendimentoModal({
         responsavel_id:
           mode === "coordenador" ? Number(responsavelId) : Number(currentUser.id),
       });
+      toast.success("Atendimento registrado com sucesso.");
+      notifyEmailToast(created.notificacao_email);
       await onSaved();
       onClose();
     } catch (error) {
@@ -2072,8 +2325,10 @@ function AtendimentoAtaField({
 }) {
   const [draft, setDraft] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [message, setMessage] = useState("");
   const isDirty = draft.trim() !== value.trim();
+  const canExport = value.trim().length >= 3 && !isDirty;
 
   useEffect(() => {
     setDraft(value);
@@ -2099,6 +2354,31 @@ function AtendimentoAtaField({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (!canExport) {
+      setMessage("Salve a ATA antes de exportar o PDF.");
+      return;
+    }
+    setMessage("");
+    setIsExporting(true);
+    try {
+      const blob = await apiClient.downloadAtendimentoAtaPdf(atendimentoId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `ata-atendimento-${atendimentoId}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast.success("PDF da ATA exportado com selo digital.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Erro ao exportar PDF");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="mt-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -2117,20 +2397,32 @@ function AtendimentoAtaField({
         placeholder="Registre aqui o relato do atendimento. Esta ATA pode ser editada a qualquer momento."
         className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y leading-relaxed min-h-[96px]"
       />
-      <div className="flex items-center justify-between gap-2">
-        <p className={`text-[11px] ${message.includes("salva") ? "text-emerald-600" : message ? "text-red-600" : "text-transparent"}`}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className={`text-[11px] ${message.includes("salva") || message.includes("PDF") ? "text-emerald-600" : message ? "text-red-600" : "text-transparent"}`}>
           {message || "."}
         </p>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!isDirty || isSaving}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-          style={{ background: "var(--accent)" }}
-        >
-          <Save size={12} />
-          {isSaving ? "Salvando..." : "Salvar ATA"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={!canExport || isExporting}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-border hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Exportar PDF com selo de autenticação digital"
+          >
+            <Download size={12} />
+            {isExporting ? "Gerando PDF..." : "Exportar PDF"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!isDirty || isSaving}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ background: "var(--accent)" }}
+          >
+            <Save size={12} />
+            {isSaving ? "Salvando..." : "Salvar ATA"}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -2288,11 +2580,12 @@ function CareLogScreen({
 
 
 ///  SCREEN: Student Record 
-function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
+function StudentRecord({ student, onBack, onLog, onScheduleMeeting, canManageLgpd = false }: {
   student: Student;
   onBack: () => void;
   onLog?: () => void;
   onScheduleMeeting?: (student: Student) => void;
+  canManageLgpd?: boolean;
 }) {
   const [tab, setTab] = useState<"timeline" | "pei">("timeline");
   const [prontuario, setProntuario] = useState<Prontuario | null>(null);
@@ -2305,23 +2598,28 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
   const [isUploadingAnexo, setIsUploadingAnexo] = useState(false);
   const [documentoActionId, setDocumentoActionId] = useState<number | null>(null);
   const [selectedAtendimentoId, setSelectedAtendimentoId] = useState<number | null>(null);
+  const [revelado, setRevelado] = useState(false);
+  const [lgpdBusy, setLgpdBusy] = useState(false);
+
+  const loadProntuario = useCallback(async (revelar = false) => {
+    setLoadingProntuario(true);
+    setProntuarioError("");
+    try {
+      const data = await apiClient.getProntuario(Number(student.id), {
+        revelar_sensiveis: revelar,
+      });
+      setProntuario(data);
+      setRevelado(Boolean(revelar && !data.lgpd?.dados_mascarados));
+    } catch (err) {
+      setProntuarioError(err instanceof Error ? err.message : "Erro ao carregar prontuário");
+    } finally {
+      setLoadingProntuario(false);
+    }
+  }, [student.id]);
 
   useEffect(() => {
-    let active = true;
-    setLoadingProntuario(true);
-    apiClient.getProntuario(Number(student.id))
-      .then((data) => {
-        if (!active) return;
-        setProntuario(data);
-      })
-      .catch((err) => {
-        if (active) setProntuarioError(err instanceof Error ? err.message : "Erro ao carregar prontuário");
-      })
-      .finally(() => {
-        if (active) setLoadingProntuario(false);
-      });
-    return () => { active = false; };
-  }, [student.id]);
+    void loadProntuario(false);
+  }, [loadProntuario]);
 
   const handleAtendimentoAtaSaved = (atendimentoId: number, descricao: string) => {
     setProntuario((current) =>
@@ -2398,7 +2696,9 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
         aluno_id: Number(student.id),
         tipo_documento: anexoTipo,
       });
-      const refreshed = await apiClient.getProntuario(Number(student.id));
+      const refreshed = await apiClient.getProntuario(Number(student.id), {
+        revelar_sensiveis: revelado,
+      });
       setProntuario(refreshed);
       setIsAnexoModalOpen(false);
       resetAnexoForm();
@@ -2458,6 +2758,7 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
   const emailResponsavel = responsavel?.email ?? "—";
   const cidDisplay = formatCidDisplay(alunoInfo?.cid);
   const displayNeed = alunoInfo?.necessidade_especial ?? student.need;
+  const displayNivel = alunoInfo?.nivel_ensino ?? student.educationLevel;
   const displayCourse = alunoInfo?.curso ?? student.course;
   const displayYear = alunoInfo?.ano ?? student.year;
   const dataNascimento = alunoInfo?.data_nascimento
@@ -2479,15 +2780,89 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
                 <h2 className="font-bold text-foreground text-xl" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>{student.name}</h2>
                 {student.alert && <span className="flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded ring-1 ring-red-200"><AlertTriangle size={11} /> Atenção</span>}
                 <StatusBadge status={student.status} />
+                {(prontuario?.lgpd?.dados_mascarados ?? !revelado) && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-800 bg-amber-50 px-2 py-0.5 rounded ring-1 ring-amber-200">
+                    Dados mascarados
+                  </span>
+                )}
+                {prontuario?.lgpd?.finalidade_tratamento && (
+                  <span className="text-[10px] text-muted-foreground max-w-[220px] truncate" title={prontuario.lgpd.finalidade_tratamento}>
+                    Finalidade: {prontuario.lgpd.finalidade_tratamento}
+                  </span>
+                )}
               </div>
               <p className="font-mono text-xs text-muted-foreground mt-0.5">Matrícula #{student.registration}</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 <Badge text={displayNeed} color={needColorFor(displayNeed)} />
+                <Badge text={displayNivel} color="blue" />
                 <Badge text={displayCourse} color="gray" />
                 <Badge text={displayYear} color="gray" />
               </div>
             </div>
             <div className="flex flex-col gap-2 flex-shrink-0">
+              {canManageLgpd && (
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    disabled={lgpdBusy}
+                    onClick={() => void loadProntuario(!revelado)}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border hover:bg-secondary transition-colors whitespace-nowrap text-foreground disabled:opacity-60"
+                  >
+                    <Shield size={13} /> {revelado ? "Mascarar dados" : "Revelar dados sensíveis"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lgpdBusy}
+                    onClick={async () => {
+                      try {
+                        setLgpdBusy(true);
+                        const payload = await apiClient.exportAlunoLgpd(Number(student.id));
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                          type: "application/json",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `lgpd-aluno-${student.registration}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success("Exportação LGPD baixada.");
+                      } catch (err) {
+                        toast.message(err instanceof Error ? err.message : "Falha na exportação");
+                      } finally {
+                        setLgpdBusy(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border hover:bg-secondary transition-colors whitespace-nowrap text-foreground disabled:opacity-60"
+                  >
+                    <Download size={13} /> Exportar dossiê LGPD
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lgpdBusy || Boolean(prontuario?.lgpd?.dados_anonimizados)}
+                    onClick={async () => {
+                      const ok = window.confirm(
+                        "Anonimizar dados pessoais deste aluno? A ação é irreversível e o aluno será desativado."
+                      );
+                      if (!ok) return;
+                      try {
+                        setLgpdBusy(true);
+                        await apiClient.anonimizarAluno(Number(student.id));
+                        toast.success("Dados anonimizados.");
+                        await loadProntuario(false);
+                        onBack();
+                      } catch (err) {
+                        toast.message(err instanceof Error ? err.message : "Falha na anonimização");
+                      } finally {
+                        setLgpdBusy(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-red-200 text-red-700 hover:bg-red-50 transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Trash2 size={13} /> Anonimizar (LGPD)
+                  </button>
+                </div>
+              )}
               {onLog && (
                 <button onClick={onLog} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 whitespace-nowrap" style={{ background: "var(--accent)" }}>
                   <Plus size={13} /> Registrar Atendimento
@@ -2510,8 +2885,9 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
                 {[
                   { label: "Data de Nascimento", value: dataNascimento, icon: CalendarDays },
                   { label: "NEE", value: displayNeed, icon: Star },
-                  { label: "Curso", value: displayCourse, icon: GraduationCap },
-                  { label: "Semestre", value: displayYear, icon: BookOpen },
+                  { label: "Nível de ensino", value: displayNivel, icon: GraduationCap },
+                  { label: "Curso", value: displayCourse, icon: BookOpen },
+                  { label: "Semestre / Período", value: displayYear, icon: Clock },
                   { label: "CID-10", value: cidDisplay, icon: Activity },
                   { label: "Contato", value: contatoAluno, icon: Phone },
                 ].map((f) => (
@@ -2805,7 +3181,7 @@ function LogScreen({
     if (!description.trim()) return;
     setRequestMessage("");
     try {
-      await apiClient.createAtendimento({
+      const created = await apiClient.createAtendimento({
         aluno_id: Number(student.id),
         tipo: ATENDIMENTO_TIPO,
         descricao: description.trim(),
@@ -2816,6 +3192,7 @@ function LogScreen({
       await onReload();
       setSaved(true);
       setDescription("");
+      notifyEmailToast(created.notificacao_email);
       setTimeout(() => setSaved(false), 3000);
     } catch (error) {
       setRequestMessage(error instanceof Error ? error.message : "Erro ao registrar atendimento");
@@ -3014,7 +3391,8 @@ function MeetingsScreen({
     defaultCompanionIdForStudent(prefilledStudent ?? undefined, staffList)
   );
   const [formTeachers, setFormTeachers] = useState<string[]>(prefilledStudent?.teachers ?? []);
-  const [saved, setSaved] = useState(false);
+  const [formRecorrencia, setFormRecorrencia] = useState<"nenhuma" | "diaria" | "semanal" | "quinzenal" | "mensal">("nenhuma");
+  const [formRecorrenciaQtd, setFormRecorrenciaQtd] = useState(4);
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingEvent | null>(null);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -3062,19 +3440,37 @@ function MeetingsScreen({
       setRequestError("Selecione um acompanhante para a reunião.");
       return;
     }
-    await apiClient.createReuniao({
-      titulo: formType,
-      descricao: formDesc,
-      data_reuniao: formDate,
-      horario_inicio: formTime,
-      horario_fim: formTime,
-      turma_id: selected.turmaId,
-      responsavel_id: responsavelId,
-    });
+    try {
+      const created = await apiClient.createReuniao({
+        titulo: formType,
+        descricao: formDesc,
+        data_reuniao: formDate,
+        horario_inicio: formTime,
+        horario_fim: formTime,
+        turma_id: selected.turmaId,
+        responsavel_id: responsavelId,
+        recorrencia: formRecorrencia,
+        recorrencia_quantidade: formRecorrencia === "nenhuma" ? 1 : formRecorrenciaQtd,
+      });
 
-    await onReload();
-    setSaved(true);
-    setTimeout(() => { setSaved(false); setShowForm(false); setFormStudent(""); setFormDate(""); setFormDesc(""); setFormTeachers([]); }, 1500);
+      await onReload();
+      setShowForm(false);
+      setFormStudent("");
+      setFormDate("");
+      setFormDesc("");
+      setFormTeachers([]);
+      setFormRecorrencia("nenhuma");
+      setFormRecorrenciaQtd(4);
+      const total = created.ocorrencias_criadas ?? 1;
+      toast.success(
+        total > 1
+          ? `${total} reuniões agendadas com sucesso (recorrência).`
+          : "Reunião agendada com sucesso."
+      );
+      notifyEmailToast(created.notificacao_email);
+    } catch (error) {
+      setRequestError(error instanceof Error ? error.message : "Erro ao agendar reunião");
+    }
   };
 
   const selectedDayStr = selectedDay ? `${year}-${String(month + 1).padStart(2, "0")}-${String(selectedDay).padStart(2, "0")}` : null;
@@ -3240,8 +3636,6 @@ function MeetingsScreen({
               <button onClick={() => setShowForm(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"><X size={16} className="text-muted-foreground" /></button>
             </div>
             <div className="px-6 py-5 space-y-4">
-              {saved && <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-medium"><CheckCircle size={16} /> Reunião agendada com sucesso!</div>}
-
               <div>
                 <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Aluno *</label>
                 <select value={formStudent} onChange={e => { setFormStudent(e.target.value); const s = students.find(st => st.name === e.target.value); setFormTeachers(s?.teachers ?? []); setFormResponsavelId(defaultCompanionIdForStudent(s, staffList)); }} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
@@ -3260,6 +3654,41 @@ function MeetingsScreen({
                   <input type="time" value={formTime} onChange={e => setFormTime(e.target.value)} className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Definir recorrência</label>
+                  <select
+                    value={formRecorrencia}
+                    onChange={(e) => setFormRecorrencia(e.target.value as typeof formRecorrencia)}
+                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="nenhuma">Sem recorrência</option>
+                    <option value="diaria">Diária</option>
+                    <option value="semanal">Semanal</option>
+                    <option value="quinzenal">Quinzenal</option>
+                    <option value="mensal">Mensal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Ocorrências</label>
+                  <select
+                    value={formRecorrenciaQtd}
+                    onChange={(e) => setFormRecorrenciaQtd(Number(e.target.value))}
+                    disabled={formRecorrencia === "nenhuma"}
+                    className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                  >
+                    {[2, 4, 6, 8, 10, 12, 16, 24].map((n) => (
+                      <option key={n} value={n}>{n} vezes</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {formRecorrencia !== "nenhuma" && (
+                <p className="text-[10px] text-muted-foreground -mt-2">
+                  Serão criadas {formRecorrenciaQtd} reuniões a partir da data inicial ({formRecorrencia}).
+                </p>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-foreground uppercase tracking-wide block mb-1.5">Tipo de Reunião</label>
@@ -3374,9 +3803,9 @@ function ProfileScreen() {
         setProfileMessage("Informe a senha atual para alterar a senha.");
         return;
       }
-      if (newPassword.length < 8) {
+      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
         setProfileMessageType("error");
-        setProfileMessage("A nova senha deve ter no mínimo 8 caracteres.");
+        setProfileMessage("A nova senha deve ter no mínimo 8 caracteres, com letras e números.");
         return;
       }
       if (newPassword !== confirmPassword) {
@@ -3406,7 +3835,7 @@ function ProfileScreen() {
       setEmail(updated.email);
       setCargo(updated.cargo);
       setStatus(updated.status);
-      setSiape(updated.siape);
+      setSiape(updated.siape || "");
       setIsEditing(false);
       resetPasswordFields();
       setProfileMessageType("success");
@@ -3432,7 +3861,7 @@ function ProfileScreen() {
         setEmail(me.email);
         setCargo(me.cargo);
         setStatus(me.status);
-        setSiape(me.siape);
+        setSiape(me.siape || "");
       } catch (error) {
         if (active) {
           setProfileMessage(error instanceof Error ? error.message : "Erro ao carregar perfil");
@@ -3558,7 +3987,7 @@ function ProfileScreen() {
 
             <div>
               <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">SIAPE</label>
-              <p className="text-sm text-foreground font-mono">{siape}</p>
+              <p className="text-sm text-foreground font-mono">{siape || "—"}</p>
               {isEditing && (
                 <p className="text-[10px] text-muted-foreground mt-1">O SIAPE é único e não pode ser alterado.</p>
               )}
@@ -3804,18 +4233,27 @@ export default function App({
 
   const TITLES: Record<Screen, string> = {
     overview: "Visão Geral",
+    activityHistory: "Histórico de Atividades",
     students: selectedStudent ? "Prontuário Eletrônico" : "Gestão de Alunos",
     servers: "Corpo Docente",
     log: "Registrar Atendimento",
     meetings: "Reuniões",
     profile: "Meu Perfil",
     record: "Prontuário",
+    help: "Ajuda / FAQ",
   };
 
   return (
     <div className="flex h-screen overflow-hidden bg-background" style={{ fontFamily: "Inter, sans-serif" }}>
       <div className="w-60 flex-shrink-0">
-        <Sidebar current={activeNav} onNav={handleNav} onLogout={handleLogout} currentUser={currentUser} navItems={navItems} roleLabel={roleLabel} />
+        <Sidebar
+          current={activeNav === "activityHistory" ? "overview" : activeNav}
+          onNav={handleNav}
+          onLogout={handleLogout}
+          currentUser={currentUser}
+          navItems={navItems}
+          roleLabel={roleLabel}
+        />
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -3827,6 +4265,13 @@ export default function App({
             <button onClick={() => setSelectedStudent(null)} className="hover:text-foreground transition-colors flex items-center gap-1"><ChevronLeft size={12} /> Alunos</button>
             <ChevronRight size={12} />
             <span className="text-foreground font-medium">{students.find(s => s.id === selectedStudent)?.name}</span>
+          </div>
+        )}
+        {activeNav === "activityHistory" && (
+          <div className="px-6 py-2.5 bg-card border-b border-border flex items-center gap-1.5 text-xs text-muted-foreground">
+            <button onClick={() => handleNav("overview")} className="hover:text-foreground transition-colors flex items-center gap-1"><ChevronLeft size={12} /> Visão Geral</button>
+            <ChevronRight size={12} />
+            <span className="text-foreground font-medium">Histórico de Atividades</span>
           </div>
         )}
         {showLog && (
@@ -3847,6 +4292,12 @@ export default function App({
               onNav={handleNav}
             />
           )}
+          {activeNav === "activityHistory" && (
+            <ActivityHistoryScreen
+              recentActivities={recentActivities}
+              onBack={() => handleNav("overview")}
+            />
+          )}
           {activeNav === "students" && !selectedStudent && <StudentsScreen
               students={availableStudents}
               staffList={staffList}
@@ -3862,6 +4313,7 @@ export default function App({
               onBack={() => setSelectedStudent(null)}
               onLog={() => setShowLog(true)}
               onScheduleMeeting={handleScheduleMeeting}
+              canManageLgpd={mode === "coordenador"}
             />
           )}
           {activeNav === "students" && selectedStudent && showLog && (
@@ -3905,6 +4357,7 @@ export default function App({
             />
           )}
           {activeNav === "profile" && <ProfileScreen />}
+          {activeNav === "help" && <HelpScreen mode={mode} />}
         </main>
       </div>
 

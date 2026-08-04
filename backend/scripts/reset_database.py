@@ -42,6 +42,7 @@ def reset_database() -> None:
             senha=hash_password("mudar123"),
             cargo="Coordenador",
             status="Ativo",
+            primeiro_acesso=False,
         )
         db.add(coordenador)
         db.commit()

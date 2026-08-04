@@ -21,6 +21,7 @@ from services.ocorrencia_service import _ocorrencia_data
 from services.reuniao_service import _reuniao_data
 from services.solicitacao_service import _solicitacao_data
 from services.turma_service import _turma_data, _professor_turma_data
+from services.lgpd_service import mask_responsavel_dict, registrar_auditoria
 from utils import error_message, success_message
 
 
@@ -42,7 +43,7 @@ def _professor_info(vinculo: ProfessorTurma, db: Session) -> dict:
     return data
 
 
-def _montar_prontuario_completo(aluno: Aluno, db: Session) -> dict:
+def _montar_prontuario_completo(aluno: Aluno, db: Session, *, mascarar: bool) -> dict:
     turmas = db.query(Turma).filter(Turma.aluno_id == aluno.id).order_by(
         Turma.ano_letivo.desc()
     ).all()
@@ -53,6 +54,8 @@ def _montar_prontuario_completo(aluno: Aluno, db: Session) -> dict:
         resp = db.query(Responsavel).filter(Responsavel.id == aluno.responsavel_id).first()
         if resp:
             responsavel = _responsavel_data(resp)
+            if mascarar:
+                responsavel = mask_responsavel_dict(responsavel)
 
     professores = []
     if turma_ids:
@@ -101,7 +104,7 @@ def _montar_prontuario_completo(aluno: Aluno, db: Session) -> dict:
         )
 
     return {
-        "aluno": _aluno_data(aluno),
+        "aluno": _aluno_data(aluno, db, mascarar=mascarar),
         "responsavel": responsavel,
         "turmas": [_turma_data(t) for t in turmas],
         "professores": professores,
@@ -110,6 +113,12 @@ def _montar_prontuario_completo(aluno: Aluno, db: Session) -> dict:
         "ocorrencias": [_ocorrencia_data(o, db=db) for o in ocorrencias],
         "reunioes": [_reuniao_data(r, db) for r in reunioes],
         "solicitacoes": [_solicitacao_data(s, db) for s in solicitacoes],
+        "lgpd": {
+            "dados_mascarados": mascarar,
+            "consentimento_lgpd": bool(getattr(aluno, "consentimento_lgpd", False)),
+            "finalidade_tratamento": getattr(aluno, "finalidade_tratamento", None),
+            "dados_anonimizados": bool(getattr(aluno, "dados_anonimizados", False)),
+        },
     }
 
 
@@ -130,10 +139,17 @@ def _filtrar_por_cargo(prontuario: dict, cargo: Cargo) -> dict:
         "ocorrencias": [],
         "reunioes": [],
         "solicitacoes": [],
+        "lgpd": {"dados_mascarados": True},
     }
 
 
-def get_prontuario_aluno(aluno_id: int, usuario: Usuario, db: Session):
+def get_prontuario_aluno(
+    aluno_id: int,
+    usuario: Usuario,
+    db: Session,
+    *,
+    revelar_sensiveis: bool = False,
+):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         return error_message("Aluno não encontrado", 404)
@@ -141,8 +157,26 @@ def get_prontuario_aluno(aluno_id: int, usuario: Usuario, db: Session):
     if not usuario_pode_ver_prontuario(usuario, aluno_id, db):
         return error_message("Sem permissão para visualizar este prontuário", 403)
 
-    completo = _montar_prontuario_completo(aluno, db)
+    mascarar = True
+    if revelar_sensiveis:
+        if usuario.cargo != Cargo.COORDENADOR:
+            return error_message(
+                "Apenas o coordenador pode revelar dados sensíveis do prontuário",
+                403,
+            )
+        mascarar = False
+
+    completo = _montar_prontuario_completo(aluno, db, mascarar=mascarar)
     filtrado = _filtrar_por_cargo(completo, usuario.cargo)
+
+    registrar_auditoria(
+        db,
+        usuario_id=usuario.id,
+        acao="revelar_sensiveis" if revelar_sensiveis else "acesso_prontuario",
+        recurso="prontuario",
+        aluno_id=aluno.id,
+        detalhes="mascarado" if mascarar else "dados completos",
+    )
 
     return success_message(
         data=filtrado,

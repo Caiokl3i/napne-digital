@@ -1,6 +1,8 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date
+
+from core.niveis_ensino import DEFAULT_NIVEL_ENSINO
 
 class AlunoCreate(BaseModel):
     matricula: str
@@ -8,6 +10,7 @@ class AlunoCreate(BaseModel):
     data_nascimento: date
     cpf: str
     telefone: Optional[str] = None
+    nivel_ensino: str = Field(default=DEFAULT_NIVEL_ENSINO)
     curso: str
     ano: str
     necessidade_especial: str
@@ -15,6 +18,9 @@ class AlunoCreate(BaseModel):
     observacao: Optional[str] = None
     responsavel_id: Optional[int] = None
     acompanhante_id: Optional[int] = None
+    consentimento_lgpd: bool = False
+    finalidade_tratamento: Optional[str] = None
+
 
 class AlunoUpdate(BaseModel):
     matricula: Optional[str] = None
@@ -22,6 +28,7 @@ class AlunoUpdate(BaseModel):
     data_nascimento: Optional[date] = None
     cpf: Optional[str] = None
     telefone: Optional[str] = None
+    nivel_ensino: Optional[str] = None
     curso: Optional[str] = None
     ano: Optional[str] = None
     necessidade_especial: Optional[str] = None
@@ -30,6 +37,8 @@ class AlunoUpdate(BaseModel):
     status: Optional[str] = None
     responsavel_id: Optional[int] = None
     acompanhante_id: Optional[int] = None
+    consentimento_lgpd: Optional[bool] = None
+    finalidade_tratamento: Optional[str] = None
 
 class AlunoResponse(BaseModel):
     id: int
@@ -38,6 +47,7 @@ class AlunoResponse(BaseModel):
     data_nascimento: date
     cpf: str
     telefone: Optional[str]
+    nivel_ensino: str
     curso: str
     ano: str
     necessidade_especial: str

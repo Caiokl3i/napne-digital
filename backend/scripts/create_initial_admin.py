@@ -19,7 +19,8 @@ def create_initial_admin_script():
         email="eva.teles@ifms.edu.br",
         senha=hash_pass,
         cargo="Coordenador",
-        status="Ativo"
+        status="Ativo",
+        primeiro_acesso=False,
     )
 
     db.add(coordenador)

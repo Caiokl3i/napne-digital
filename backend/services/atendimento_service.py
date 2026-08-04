@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from models import Aluno, Atendimento, Cargo, StatusAluno, Usuario
 from core.dependencies import ids_alunos_visiveis_usuario
 from schemas import AtendimentoCreate, AtendimentoUpdate
+from services.email_service import notify_atendimento_registrado
 from utils import error_message, success_message
 
 
@@ -86,8 +87,22 @@ def create_atendimento_service(
     db.add(atendimento)
     db.commit()
     db.refresh(atendimento)
+
+    notificacao = notify_atendimento_registrado(
+        db=db,
+        aluno=aluno,
+        responsavel=responsavel,
+        registrado_por=usuario,
+        tipo=data.tipo,
+        descricao=data.descricao,
+        data_atendimento=atendimento.data_solicitacao,
+    ).to_dict()
+
     return success_message(
-        data=_atendimento_data(atendimento, db=db, usuario=responsavel),
+        data={
+            **_atendimento_data(atendimento, db=db, usuario=responsavel),
+            "notificacao_email": notificacao,
+        },
         message="Atendimento registrado com sucesso",
     )
 

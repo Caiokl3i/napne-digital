@@ -8,6 +8,7 @@ from .reuniao import Reuniao, StatusReuniao
 from .solicitacao import Solicitacao, StatusSolicitacao
 from .turma import Semestre, Turma
 from .usuario import Cargo, StatusUsuario, Usuario
+from .lgpd_auditoria import LgpdAuditoria
 
 __all__ = [
     "Aluno",
@@ -28,4 +29,5 @@ __all__ = [
     "Cargo",
     "StatusUsuario",
     "Usuario",
+    "LgpdAuditoria",
 ]

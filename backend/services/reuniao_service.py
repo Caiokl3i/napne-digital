@@ -1,4 +1,5 @@
-from datetime import time
+from calendar import monthrange
+from datetime import date, time, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from models import (
 )
 from schemas import ReuniaoCreate, ReuniaoUpdate
 from core.dependencies import usuario_tem_acesso_turma
+from services.email_service import notify_reuniao_agendada
 from utils import error_message, success_message
 
 DEFAULT_INICIO = time(9, 0)
@@ -25,6 +27,33 @@ def _parse_horario(value: str | None, default: time) -> time:
         return default
     hora, minuto = value.split(":")
     return time(int(hora), int(minuto))
+
+
+def _add_months(base: date, months: int) -> date:
+    month_index = base.month - 1 + months
+    year = base.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(base.day, monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _datas_recorrencia(inicio: date, tipo: str, quantidade: int) -> list[date]:
+    if tipo == "nenhuma" or quantidade <= 1:
+        return [inicio]
+
+    datas: list[date] = []
+    for index in range(quantidade):
+        if tipo == "diaria":
+            datas.append(inicio + timedelta(days=index))
+        elif tipo == "semanal":
+            datas.append(inicio + timedelta(weeks=index))
+        elif tipo == "quinzenal":
+            datas.append(inicio + timedelta(weeks=2 * index))
+        elif tipo == "mensal":
+            datas.append(_add_months(inicio, index))
+        else:
+            datas.append(inicio)
+    return datas
 
 
 def _reuniao_data(reuniao: Reuniao, db: Session) -> dict:
@@ -91,22 +120,71 @@ def create_reuniao_service(data: ReuniaoCreate, usuario: Usuario, db: Session):
     if isinstance(responsavel_id, dict):
         return responsavel_id
 
-    reuniao = Reuniao(
-        turma_id=data.turma_id,
-        tipo=data.titulo,
-        descricao=data.descricao,
-        data=data.data_reuniao,
-        horario_inicio=_parse_horario(data.horario_inicio, DEFAULT_INICIO),
-        horario_fim=_parse_horario(data.horario_fim, DEFAULT_FIM),
-        status=StatusReuniao.AGENDADA,
-        usuario_id=responsavel_id,
+    inicio = _parse_horario(data.horario_inicio, DEFAULT_INICIO)
+    fim = _parse_horario(data.horario_fim, DEFAULT_FIM)
+    datas = _datas_recorrencia(
+        data.data_reuniao,
+        data.recorrencia,
+        data.recorrencia_quantidade,
     )
-    db.add(reuniao)
+
+    criadas: list[Reuniao] = []
+    total = len(datas)
+    for indice, data_evento in enumerate(datas, start=1):
+        descricao = data.descricao
+        if total > 1:
+            sufixo = f" (ocorrência {indice}/{total})"
+            descricao = f"{descricao}{sufixo}" if descricao else sufixo.strip()
+
+        reuniao = Reuniao(
+            turma_id=data.turma_id,
+            tipo=data.titulo,
+            descricao=descricao,
+            data=data_evento,
+            horario_inicio=inicio,
+            horario_fim=fim,
+            status=StatusReuniao.AGENDADA,
+            usuario_id=responsavel_id,
+        )
+        db.add(reuniao)
+        criadas.append(reuniao)
+
     db.commit()
-    db.refresh(reuniao)
+    for reuniao in criadas:
+        db.refresh(reuniao)
+
+    items = [_reuniao_data(r, db) for r in criadas]
+    primeira = items[0]
+
+    aluno = db.query(Aluno).filter(Aluno.id == turma.aluno_id).first()
+    responsavel = db.query(Usuario).filter(Usuario.id == responsavel_id).first()
+    notificacao = None
+    if aluno:
+        notificacao = notify_reuniao_agendada(
+            db=db,
+            aluno=aluno,
+            responsavel=responsavel,
+            agendado_por=usuario,
+            tipo=data.titulo,
+            descricao=data.descricao,
+            datas=datas,
+            horario_inicio=inicio,
+            horario_fim=fim,
+        ).to_dict()
+
     return success_message(
-        data=_reuniao_data(reuniao, db),
-        message="Reunião agendada com sucesso",
+        data={
+            **primeira,
+            "ocorrencias_criadas": len(items),
+            "recorrencia": data.recorrencia,
+            "reunioes": items,
+            "notificacao_email": notificacao,
+        },
+        message=(
+            "Reunião agendada com sucesso"
+            if len(items) == 1
+            else f"{len(items)} reuniões agendadas com sucesso (recorrência)"
+        ),
     )
 
 

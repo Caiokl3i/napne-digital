@@ -1,5 +1,11 @@
 from .auth_schemas import authRequest
-from .user_schemas import UserCreate, UserUpdate, UserMeUpdate, UserResponse
+from .user_schemas import (
+    UserCreate,
+    UserUpdate,
+    UserMeUpdate,
+    UserResponse,
+    CoordenadorTransferCreate,
+)
 from .responsavel_schemas import (
     ResponsavelCreate,
     ResponsavelUpdate,
@@ -37,6 +43,7 @@ __all__ = [
     "UserUpdate",
     "UserMeUpdate",
     "UserResponse",
+    "CoordenadorTransferCreate",
     "ResponsavelCreate",
     "ResponsavelUpdate",
     "ResponsavelResponse",

@@ -39,39 +39,53 @@ export interface ApiEnvelope<T> {
 }
 
 export interface LoginRequest {
-  siape: string;
+  identificador?: string;
+  siape?: string;
   senha: string;
 }
 
 export interface LoginData {
   usuario_id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
+  email?: string;
   nome: string;
   cargo: string;
   access_token: string;
   token_type: string;
+  primeiro_acesso?: boolean;
 }
 
 export type LoginResponse = ApiEnvelope<LoginData>;
 
 export interface Usuario {
   id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
   nome: string;
   cargo: string;
   email: string;
   status: string;
   ativo?: boolean;
+  primeiro_acesso?: boolean;
+  senha_temporaria?: string;
 }
 
 export interface UsuarioMe {
   id: number;
-  siape: string;
+  siape?: string | null;
+  cpf?: string | null;
   nome: string;
   cargo: string;
   email: string;
   status: string;
   ativo: boolean;
+  primeiro_acesso?: boolean;
+  lgpd_aceitou?: boolean;
+  lgpd_precisa_aceitar?: boolean;
+  lgpd_politica_versao?: string | null;
+  lgpd_aceitou_em?: string | null;
+  lgpd_politica_atual?: string;
 }
 
 export interface UsuarioMeUpdate {
@@ -81,12 +95,41 @@ export interface UsuarioMeUpdate {
   nova_senha?: string;
 }
 
+export interface LgpdPolitica {
+  versao: string;
+  titulo: string;
+  texto: string;
+  finalidades: string[];
+}
+
+export interface LgpdConsentResult {
+  lgpd_aceitou: boolean;
+  lgpd_precisa_aceitar: boolean;
+  lgpd_politica_versao?: string | null;
+  lgpd_aceitou_em?: string | null;
+}
+
 export interface UsuarioCreate {
-  siape: string;
+  siape?: string;
+  cpf?: string;
   nome: string;
   cargo: string;
   email: string;
-  senha: string;
+  senha?: string;
+}
+
+export interface CoordenadorTransferPayload {
+  siape: string;
+  nome: string;
+  email: string;
+  cpf?: string;
+  senha?: string;
+  desativar_atual?: boolean;
+}
+
+export interface CoordenadorTransferResult {
+  coordenador: Usuario;
+  coordenadores_desativados: Usuario[];
 }
 
 export interface Responsavel {
@@ -105,6 +148,7 @@ export interface Aluno {
   data_nascimento: string;
   cpf: string;
   telefone?: string | null;
+  nivel_ensino?: string;
   curso: string;
   ano: string;
   necessidade_especial: string;
@@ -115,10 +159,18 @@ export interface Aluno {
   acompanhante_id?: number | null;
   acompanhante_nome?: string | null;
   ativo?: boolean;
+  consentimento_lgpd?: boolean;
+  consentimento_em?: string | null;
+  finalidade_tratamento?: string | null;
+  dados_anonimizados?: boolean;
+  dados_mascarados?: boolean;
 }
 
-export type AlunoCreate = Omit<Aluno, "id" | "status" | "ativo">;
-export type AlunoUpdate = Partial<Omit<Aluno, "id" | "ativo">>;
+export type AlunoCreate = Omit<Aluno, "id" | "status" | "ativo" | "dados_mascarados" | "dados_anonimizados" | "consentimento_em"> & {
+  consentimento_lgpd: boolean;
+  finalidade_tratamento: string;
+};
+export type AlunoUpdate = Partial<Omit<Aluno, "id" | "ativo" | "dados_mascarados">>;
 
 export interface Turma {
   id: number;
@@ -170,9 +222,26 @@ export interface ReuniaoCreate {
   horario_inicio?: string | null;
   horario_fim?: string | null;
   responsavel_id?: number | null;
+  recorrencia?: "nenhuma" | "diaria" | "semanal" | "quinzenal" | "mensal";
+  recorrencia_quantidade?: number;
 }
 
-export type ReuniaoUpdate = Partial<Omit<ReuniaoCreate, "turma_id"> & { status: string; responsavel_id: number | null }>;
+export interface EmailNotificationMeta {
+  status: "sent" | "console" | "disabled" | "partial" | "failed" | "skipped" | string;
+  destinatarios?: string[];
+  enviados?: number;
+  erros?: string[];
+  assunto?: string | null;
+}
+
+export interface ReuniaoCreateResult extends Reuniao {
+  ocorrencias_criadas?: number;
+  recorrencia?: string;
+  reunioes?: Reuniao[];
+  notificacao_email?: EmailNotificationMeta | null;
+}
+
+export type ReuniaoUpdate = Partial<Omit<ReuniaoCreate, "turma_id" | "recorrencia" | "recorrencia_quantidade"> & { status: string; responsavel_id: number | null }>;
 
 export interface Ocorrencia {
   id: number;
@@ -205,6 +274,7 @@ export interface Atendimento {
   tipo: string;
   descricao?: string | null;
   data_atendimento: string;
+  notificacao_email?: EmailNotificationMeta | null;
 }
 
 export interface AtendimentoCreate {
@@ -242,7 +312,14 @@ export interface Prontuario {
   ocorrencias: Ocorrencia[];
   reunioes: Reuniao[];
   solicitacoes: Solicitacao[];
+  lgpd?: {
+    dados_mascarados?: boolean;
+    consentimento_lgpd?: boolean;
+    finalidade_tratamento?: string | null;
+    dados_anonimizados?: boolean;
+  };
 }
+
 
 export interface Documentacao {
   id: number;
@@ -252,6 +329,7 @@ export interface Documentacao {
   aluno_id: number;
   usuario_id: number;
   data_upload: string;
+  criptografado?: boolean;
 }
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -376,6 +454,17 @@ class ApiClient {
     return this.request<Usuario>("/users/create", "POST", data);
   }
 
+  async getCoordenadores(params?: { apenas_ativos?: boolean }): Promise<Usuario[]> {
+    const search = new URLSearchParams();
+    if (params?.apenas_ativos !== undefined) search.set("apenas_ativos", String(params.apenas_ativos));
+    const query = search.toString();
+    return this.request<Usuario[]>(`/users/coordenadores${query ? `?${query}` : ""}`);
+  }
+
+  async transferCoordenador(data: CoordenadorTransferPayload): Promise<CoordenadorTransferResult> {
+    return this.request<CoordenadorTransferResult>("/users/coordenador/transfer", "POST", data);
+  }
+
   async deleteUsuario(id: number): Promise<Usuario> {
     return this.request<Usuario>(`/users/${id}`, "DELETE");
   }
@@ -409,8 +498,31 @@ class ApiClient {
     return this.request<Aluno>(`/alunos/${id}`);
   }
 
-  async getProntuario(alunoId: number): Promise<Prontuario> {
-    return this.request<Prontuario>(`/alunos/${alunoId}/prontuario`);
+  async getProntuario(alunoId: number, options?: { revelar_sensiveis?: boolean }): Promise<Prontuario> {
+    const search = new URLSearchParams();
+    if (options?.revelar_sensiveis) search.set("revelar_sensiveis", "true");
+    const query = search.toString();
+    return this.request<Prontuario>(`/alunos/${alunoId}/prontuario${query ? `?${query}` : ""}`);
+  }
+
+  async exportAlunoLgpd(alunoId: number): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/alunos/${alunoId}/exportacao-lgpd`);
+  }
+
+  async anonimizarAluno(alunoId: number): Promise<Aluno> {
+    return this.request<Aluno>(`/alunos/${alunoId}/anonimizar`, "POST");
+  }
+
+  async getLgpdPolitica(): Promise<LgpdPolitica> {
+    return this.request<LgpdPolitica>("/lgpd/politica", "GET", undefined, { auth: false });
+  }
+
+  async acceptLgpdConsentimento(): Promise<LgpdConsentResult> {
+    return this.request<LgpdConsentResult>("/lgpd/consentimento", "POST");
+  }
+
+  async exportMeLgpd(): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>("/lgpd/me/exportacao");
   }
 
   async createAluno(data: AlunoCreate): Promise<Aluno> {
@@ -450,8 +562,8 @@ class ApiClient {
     return this.request<Reuniao[]>(`/reunioes${query ? `?${query}` : ""}`);
   }
 
-  async createReuniao(data: ReuniaoCreate): Promise<Reuniao> {
-    return this.request<Reuniao>("/reunioes", "POST", data);
+  async createReuniao(data: ReuniaoCreate): Promise<ReuniaoCreateResult> {
+    return this.request<ReuniaoCreateResult>("/reunioes", "POST", data);
   }
 
   async updateReuniao(id: number, data: ReuniaoUpdate): Promise<Reuniao> {
@@ -490,6 +602,28 @@ class ApiClient {
 
   async updateAtendimento(id: number, data: AtendimentoUpdate): Promise<Atendimento> {
     return this.request<Atendimento>(`/atendimentos/${id}`, "PATCH", data);
+  }
+
+  async downloadAtendimentoAtaPdf(id: number): Promise<Blob> {
+    const token = this.getToken();
+    const response = await fetch(`${this.baseUrl}/atendimentos/${id}/ata.pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (response.status === 401) {
+      this.clearToken();
+    }
+
+    if (!response.ok) {
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("application/json")) {
+        const payload = await response.json();
+        throw new Error(formatApiError(payload, response.status));
+      }
+      throw new Error(`Erro ${response.status} ao exportar ATA`);
+    }
+
+    return response.blob();
   }
 
   async getSolicitacoes(params?: { turma_id?: number; aluno_id?: number; status?: string }): Promise<Solicitacao[]> {
