@@ -2,7 +2,7 @@
 
 Plataforma web para o **Núcleo de Atendimento às Pessoas com Necessidades Educacionais Específicas (NAPNE)**. O sistema centraliza o acompanhamento pedagógico de alunos com necessidades educacionais específicas: cadastros, prontuário, atendimentos e reuniões.
 
-**Demonstração:** [https://napnedigital-five.vercel.app/](https://napnedigital-five.vercel.app/)
+**Demonstração:** [https://napnedigital-five.vercel.app/]([https://napnedigital.vercel.app/](https://napne-digital-mu.vercel.app/))
 
 > Este repositório é uma cópia para fins de portfólio, preservando todo o histórico de commits do projeto original.
 
