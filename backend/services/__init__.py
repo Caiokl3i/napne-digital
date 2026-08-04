@@ -4,6 +4,8 @@ from .user_service import (
     deactivate_user_service,
     list_users_service,
     update_me_service,
+    transfer_coordenador_service,
+    list_coordenadores_service,
 )
 from .responsavel_service import (
     create_responsavel_service,
@@ -63,6 +65,8 @@ __all__ = [
     "deactivate_user_service",
     "list_users_service",
     "update_me_service",
+    "transfer_coordenador_service",
+    "list_coordenadores_service",
     "create_responsavel_service",
     "list_responsaveis_service",
     "get_responsavel_service",

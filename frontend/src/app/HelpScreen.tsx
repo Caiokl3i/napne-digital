@@ -11,12 +11,12 @@ import {
   Search,
 } from "lucide-react";
 
-type AppMode = "coordenador" | "acompanhante";
+type AppMode = "coordenador" | "acompanhante" | "super_admin";
 
 type HelpTopic = {
   id: string;
   title: string;
-  audience?: "todos" | "coordenador" | "acompanhante";
+  audience?: "todos" | "coordenador" | "acompanhante" | "super_admin";
   icon: typeof BookOpen;
   steps: string[];
 };
@@ -25,18 +25,19 @@ type FaqItem = {
   id: string;
   question: string;
   answer: string;
-  audience?: "todos" | "coordenador" | "acompanhante";
+  audience?: "todos" | "coordenador" | "acompanhante" | "super_admin";
 };
 
 const TOPICS: HelpTopic[] = [
   {
     id: "login",
     title: "Como entrar no sistema",
+    audience: "todos",
     icon: Lock,
     steps: [
       "Acesse a tela de login e informe SIAPE (7 dígitos), e-mail institucional ou CPF (11 dígitos), além da senha.",
       "Se for o primeiro acesso, o sistema bloqueará a navegação e pedirá uma nova senha forte (mínimo 8 caracteres, com letras e números).",
-      "Após redefinir a senha, você entra normalmente na Visão Geral.",
+      "Após redefinir a senha, você entra normalmente na Visão Geral (ou no painel de Coordenação, se for Super-Administrador).",
     ],
   },
   {
@@ -99,11 +100,26 @@ const TOPICS: HelpTopic[] = [
       "Anote a senha temporária exibida após o cadastro e entregue ao servidor.",
       "No primeiro login, o novo usuário será obrigado a trocar a senha.",
       "Desative acompanhantes quando deixarem de atuar no NAPNE.",
+      "A substituição do Coordenador do NAPNE é feita pelo Super-Administrador (Suporte/TI), não por este menu.",
+    ],
+  },
+  {
+    id: "super-admin",
+    title: "Trocar o Coordenador do NAPNE",
+    audience: "super_admin",
+    icon: Shield,
+    steps: [
+      "Entre com a conta de Super-Administrador (provisionada pela equipe de TI).",
+      "Em Coordenação NAPNE, veja o coordenador ativo e o histórico de inativos.",
+      "Preencha os dados do novo coordenador (nome, e-mail, SIAPE) e confirme a transferência.",
+      "O coordenador anterior é desativado e o novo recebe senha temporária (troca no 1º acesso).",
+      "O Super-Administrador não opera o dia a dia pedagógico (alunos, atendimentos, reuniões).",
     ],
   },
   {
     id: "visao-geral",
     title: "Visão geral e alertas",
+    audience: "coordenador",
     icon: HelpCircle,
     steps: [
       "A Visão Geral mostra alunos ativos, próximos atendimentos e reuniões.",
@@ -118,6 +134,7 @@ const FAQS: FaqItem[] = [
   {
     id: "faq-siape",
     question: "Posso entrar sem SIAPE?",
+    audience: "todos",
     answer:
       "Sim. O login aceita SIAPE, e-mail institucional ou CPF. Acompanhantes externos podem ser cadastrados só com CPF e e-mail. Em caso de esquecimento de senha, solicite ao coordenador uma nova senha temporária.",
   },
@@ -133,32 +150,44 @@ const FAQS: FaqItem[] = [
     question: "Não consigo agendar reunião. Por quê?",
     answer:
       "O aluno precisa ter turma cadastrada no ciclo letivo. Ao cadastrar um aluno, o sistema tenta criar a turma automaticamente; se falhar, abra o prontuário e verifique o vínculo de turma.",
+    audience: "coordenador",
   },
   {
     id: "faq-niveis",
     question: "Quais níveis de ensino posso cadastrar?",
     answer:
       "Ensino Médio Integrado e Subsequente, Superior (Tecnologia, Engenharia e Licenciatura), PROEJA e Pós-Graduação (Especialização e Mestrado). O curso disponível muda conforme o nível escolhido.",
+    audience: "coordenador",
   },
   {
     id: "faq-inativo",
     question: "O que acontece ao desativar um aluno?",
     answer:
       "Ele sai das listagens ativas e deixa de gerar alertas críticos na Visão Geral. O histórico permanece no sistema para consulta conforme as permissões.",
+    audience: "coordenador",
   },
   {
     id: "faq-perfis",
-    question: "Qual a diferença entre coordenador e acompanhante?",
+    question: "Qual a diferença entre os perfis?",
+    audience: "todos",
     answer:
-      "O coordenador gerencia equipe, todos os alunos e o cadastro completo. O acompanhante registra atendimentos, consulta prontuários e participa de reuniões apenas dos alunos sob sua responsabilidade.",
+      "O Super-Administrador (Suporte/TI) cadastra ou substitui o Coordenador do NAPNE. O Coordenador gerencia acompanhantes e a operação pedagógica completa. O Acompanhante registra atendimentos e vê apenas alunos sob sua responsabilidade.",
+  },
+  {
+    id: "faq-super-admin",
+    question: "Como se cria a conta de Super-Administrador?",
+    answer:
+      "É provisionada por script na infraestrutura (não pelo menu pedagógico). Em desenvolvimento: `python -m scripts.create_super_admin` na pasta backend (SIAPE 9999999).",
+    audience: "super_admin",
   },
 ];
 
 function matchesAudience(
-  audience: "todos" | "coordenador" | "acompanhante" | undefined,
+  audience: "todos" | "coordenador" | "acompanhante" | "super_admin" | undefined,
   mode: AppMode
 ) {
-  if (!audience || audience === "todos") return true;
+  if (audience === "todos") return true;
+  if (!audience) return mode === "coordenador" || mode === "acompanhante";
   return audience === mode;
 }
 

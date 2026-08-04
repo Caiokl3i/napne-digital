@@ -1,13 +1,15 @@
 from fastapi import APIRouter, Depends
-from schemas import UserCreate, UserMeUpdate
+from schemas import UserCreate, UserMeUpdate, CoordenadorTransferCreate
 from database import get_db
 from sqlalchemy.orm import Session
-from core import require_admin, get_current_user
+from core import require_admin, require_super_admin, get_current_user
 from services import (
     create_user_service,
     deactivate_user_service,
     list_users_service,
     update_me_service,
+    transfer_coordenador_service,
+    list_coordenadores_service,
 )
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -45,6 +47,24 @@ def update_me(
     return update_me_service(current_user, data, db)
 
 
+@router.get("/coordenadores")
+def list_coordenadores(
+    apenas_ativos: bool = False,
+    db: Session = Depends(get_db),
+    _super=Depends(require_super_admin),
+):
+    return list_coordenadores_service(db, apenas_ativos=apenas_ativos)
+
+
+@router.post("/coordenador/transfer")
+def transfer_coordenador(
+    data: CoordenadorTransferCreate,
+    db: Session = Depends(get_db),
+    _super=Depends(require_super_admin),
+):
+    return transfer_coordenador_service(data, db)
+
+
 @router.get("")
 def list_users(
     cargo: str | None = None,
@@ -56,8 +76,12 @@ def list_users(
 
 
 @router.post("/create")
-def create_user(user_data: UserCreate, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
-    return create_user_service(user_data, db)
+def create_user(
+    user_data: UserCreate,
+    db: Session = Depends(get_db),
+    admin=Depends(require_admin),
+):
+    return create_user_service(user_data, db, criador=admin)
 
 
 @router.delete("/{user_id}")

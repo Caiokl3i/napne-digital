@@ -36,6 +36,15 @@ def require_admin(current_user: Usuario = Depends(get_current_user)):
     return current_user
 
 
+def require_super_admin(current_user: Usuario = Depends(get_current_user)):
+    if current_user.cargo != Cargo.SUPER_ADMINISTRADOR:
+        raise HTTPException(
+            status_code=403,
+            detail="Apenas Super-Administrador (Suporte/TI) pode executar esta ação",
+        )
+    return current_user
+
+
 def require_gestor(current_user: Usuario = Depends(get_current_user)):
     if current_user.cargo not in (Cargo.COORDENADOR, Cargo.ACOMPANHANTE):
         raise HTTPException(status_code=403, detail="Usuário não autorizado")

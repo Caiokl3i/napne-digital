@@ -2,6 +2,7 @@
 import { User, Shield, AlertCircle, Lock, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 import CoordenadorApp from "./coordenador";
+import SuperAdminApp from "./SuperAdminApp";
 import { apiClient } from "../services/api";
 import { cargoToAppRole, type AppRole } from "../lib/auth";
 import { Toaster } from "./components/ui/sonner";
@@ -106,6 +107,14 @@ export default function App() {
   }
 
   if (loggedInUser) {
+    if (loggedInUser.role === "super_admin") {
+      return (
+        <>
+          <Toaster />
+          <SuperAdminApp currentUser={loggedInUser} onLogout={handleLogout} />
+        </>
+      );
+    }
     const mode = loggedInUser.role === "coordenador" ? "coordenador" : "acompanhante";
     return (
       <>
@@ -435,7 +444,8 @@ function LoginScreen({
           </form>
 
           <p className="text-xs text-muted-foreground mt-6 text-center">
-            Desenvolvimento: SIAPE <span className="font-mono">1234567</span> · senha <span className="font-mono">mudar123</span>
+            Dev · Coord: SIAPE <span className="font-mono">1234567</span> · Super-Admin:{" "}
+            <span className="font-mono">9999999</span> · senha <span className="font-mono">mudar123</span>
           </p>
         </div>
       </div>

@@ -4,6 +4,7 @@ from .security import hash_password, verify_password
 from .dependencies import (
     get_current_user,
     require_admin,
+    require_super_admin,
     require_gestor,
     require_document_upload_permission,
     require_atendimento_permission,
@@ -23,6 +24,7 @@ __all__ = [
     "verify_password",
     "get_current_user",
     "require_admin",
+    "require_super_admin",
     "require_gestor",
     "require_document_upload_permission",
     "require_atendimento_permission",

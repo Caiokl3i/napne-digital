@@ -99,6 +99,20 @@ export interface UsuarioCreate {
   senha?: string;
 }
 
+export interface CoordenadorTransferPayload {
+  siape: string;
+  nome: string;
+  email: string;
+  cpf?: string;
+  senha?: string;
+  desativar_atual?: boolean;
+}
+
+export interface CoordenadorTransferResult {
+  coordenador: Usuario;
+  coordenadores_desativados: Usuario[];
+}
+
 export interface Responsavel {
   id: number;
   nome: string;
@@ -393,6 +407,17 @@ class ApiClient {
 
   async createUsuario(data: UsuarioCreate): Promise<Usuario> {
     return this.request<Usuario>("/users/create", "POST", data);
+  }
+
+  async getCoordenadores(params?: { apenas_ativos?: boolean }): Promise<Usuario[]> {
+    const search = new URLSearchParams();
+    if (params?.apenas_ativos !== undefined) search.set("apenas_ativos", String(params.apenas_ativos));
+    const query = search.toString();
+    return this.request<Usuario[]>(`/users/coordenadores${query ? `?${query}` : ""}`);
+  }
+
+  async transferCoordenador(data: CoordenadorTransferPayload): Promise<CoordenadorTransferResult> {
+    return this.request<CoordenadorTransferResult>("/users/coordenador/transfer", "POST", data);
   }
 
   async deleteUsuario(id: number): Promise<Usuario> {

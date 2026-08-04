@@ -1659,11 +1659,8 @@ function CorpoDocenteView({
 
   // Estados para o formulário de cadastro
   const [newName, setNewName] = useState('');
-  const [newCargo, setNewCargo] = useState<"Acompanhante" | "Coordenador">("Acompanhante");
-  const coordenadorCount = staffList.filter((m) => m.role === "Coordenador").length;
 
   const openAddMemberModal = () => {
-    setNewCargo("Acompanhante");
     setRequestMessage("");
     setIsModalOpen(true);
   };
@@ -1694,23 +1691,15 @@ function CorpoDocenteView({
       setRequestMessage("Informe SIAPE ou CPF (externos podem usar apenas CPF).");
       return;
     }
-    if (newCargo === "Coordenador" && !siapeDigits) {
-      setRequestMessage("Coordenador deve possuir SIAPE.");
-      return;
-    }
     if (newPassword.trim() && newPassword.trim().length < 8) {
       setRequestMessage("A senha temporária deve ter no mínimo 8 caracteres (ou deixe em branco para gerar).");
-      return;
-    }
-    if (newCargo === "Coordenador" && coordenadorCount >= 1) {
-      setRequestMessage("Já existe um coordenador cadastrado. A equipe NAPNE tem apenas 1 coordenador.");
       return;
     }
     try {
       setIsSaving(true);
       const created = await apiClient.createUsuario({
         nome: newName.trim(),
-        cargo: newCargo,
+        cargo: "Acompanhante",
         email: newEmail.trim(),
         ...(siapeDigits ? { siape: siapeDigits } : {}),
         ...(cpfDigits ? { cpf: cpfDigits } : {}),
@@ -1879,7 +1868,7 @@ function CorpoDocenteView({
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Equipe e Corpo Docente</h2>
-          <p className="text-xs text-gray-500 mt-0.5">Gerencie os acessos, cargos e visualize as turmas de cada profissional.</p>
+          <p className="text-xs text-gray-500 mt-0.5">Cadastre e desative acompanhantes. A troca do Coordenador do NAPNE é feita pelo Super-Administrador (Suporte/TI).</p>
         </div>
         <button 
           onClick={openAddMemberModal}
@@ -2033,16 +2022,12 @@ function CorpoDocenteView({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
-                  <select
-                    value={newCargo}
-                    onChange={(e) => setNewCargo(e.target.value as "Acompanhante" | "Coordenador")}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Acompanhante">Acompanhante</option>
-                    <option value="Coordenador" disabled={coordenadorCount >= 1}>
-                      Coordenador{coordenadorCount >= 1 ? " (já cadastrado)" : ""}
-                    </option>
-                  </select>
+                  <input
+                    type="text"
+                    value="Acompanhante"
+                    readOnly
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700"
+                  />
                 </div>
               </div>
 

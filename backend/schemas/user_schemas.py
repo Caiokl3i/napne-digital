@@ -9,7 +9,7 @@ class UserCreate(BaseModel):
     siape: str | None = Field(default=None, min_length=7, max_length=7)
     cpf: str | None = None
     nome: str = Field(min_length=3)
-    cargo: Literal["Coordenador", "Acompanhante", "Agente"]
+    cargo: Literal["Acompanhante", "Agente"]
     email: EmailStr
     # Opcional: se omitida, o backend gera uma senha temporária
     senha: str | None = Field(default=None, min_length=8)
@@ -29,6 +29,26 @@ class UserCreate(BaseModel):
 
         self.siape = siape
         self.cpf = cpf
+        return self
+
+
+class CoordenadorTransferCreate(BaseModel):
+    """Payload do Super-Admin para cadastrar/substituir o Coordenador do NAPNE."""
+
+    siape: str = Field(min_length=7, max_length=7)
+    nome: str = Field(min_length=3)
+    email: EmailStr
+    cpf: str | None = None
+    senha: str | None = Field(default=None, min_length=8)
+    desativar_atual: bool = True
+
+    @model_validator(mode="after")
+    def normalize(self):
+        self.siape = (self.siape or "").strip()
+        cpf_digits = only_digits(self.cpf) if self.cpf else ""
+        if cpf_digits and not is_valid_cpf_digits(cpf_digits):
+            raise ValueError("CPF inválido")
+        self.cpf = cpf_digits or None
         return self
 
 

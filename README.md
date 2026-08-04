@@ -36,7 +36,7 @@ Instituições de ensino precisam registrar de forma segura e rastreável o hist
 O NAPNE Digital oferece:
 
 - Banco de dados centralizado (SQLite em desenvolvimento)
-- Dois perfis de usuário com permissões distintas
+- Três perfis de usuário com permissões distintas (Super-Administrador, Coordenador, Acompanhante)
 - Prontuário eletrônico com linha do tempo de atendimentos
 - API REST documentada, consumida por uma interface React
 
@@ -53,8 +53,9 @@ O NAPNE Digital oferece:
 | **Prontuário**    | Visão consolidada do aluno: histórico de atendimentos, documentação e linha do tempo                      |
 | **Atendimentos**  | Registro de sessões com ATA editável após a criação                                                       |
 | **Reuniões**      | Agendamento, agenda da semana e acompanhamento de status                                                  |
-| **Corpo docente** | Cadastro e desativação de coordenadores e acompanhantes *(somente coordenador)*                           |
+| **Corpo docente** | Cadastro e desativação de acompanhantes *(coordenador)*; troca do Coordenador via Super-Administrador |
 | **Perfil**        | Atualização de nome e e-mail, troca de senha; SIAPE não pode ser alterado                                 |
+| **Coordenação**   | Super-Administrador define/substitui o Coordenador do NAPNE (sem operar o dia a dia pedagógico)          |
 
 
 ---
@@ -63,13 +64,14 @@ O NAPNE Digital oferece:
 
 ## Perfis de acesso
 
-Login com **SIAPE** (7 dígitos) e senha. A sessão utiliza token JWT.
+Login com **SIAPE**, e-mail institucional ou **CPF**, e senha. A sessão utiliza token JWT.
 
 
-| Perfil           | Escopo                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Coordenador**  | Acesso completo: todos os alunos, gestão da equipe, reuniões e atendimentos                                               |
-| **Acompanhante** | Acesso restrito aos alunos vinculados; pode registrar atendimentos e consultar prontuários, sem gerenciar o corpo docente |
+| Perfil                     | Escopo                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Super-Administrador**    | Suporte/TI: cadastrar ou transferir o Coordenador do NAPNE; sem gestão pedagógica do dia a dia                              |
+| **Coordenador**            | Acesso completo: alunos, reuniões, atendimentos; gerencia acompanhantes (não cria outro coordenador)                        |
+| **Acompanhante**           | Acesso restrito aos alunos vinculados; registra atendimentos e consulta prontuários, sem gerenciar o corpo docente          |
 
 
 ---
@@ -180,13 +182,20 @@ VITE_API_URL=http://127.0.0.1:8000
 ### 3. Login
 
 
-| Campo | Valor      |
-| ----- | ---------- |
-| SIAPE | `1234567`  |
-| Senha | `mudar123` |
+| Campo | Valor (coordenador) | Valor (super-admin) |
+| ----- | ------------------- | ------------------- |
+| SIAPE | `1234567`           | `9999999`           |
+| Senha | `mudar123`          | `mudar123`          |
 
 
-Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. Cada membro acessa com o próprio SIAPE.
+O Super-Administrador é criado com:
+
+```bash
+cd backend
+python -m scripts.create_super_admin
+```
+
+Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troca do Coordenador do NAPNE é feita pelo Super-Administrador em **Coordenação NAPNE**.
 
 ---
 

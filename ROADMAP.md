@@ -118,7 +118,7 @@ Este documento consolida as recomendações da pré-banca e as ordena por **faci
 |---|---|
 | **Recomendação** | Prever troca de coordenador sem depender de gambiarra no banco. |
 | **Ação técnica** | Perfil **Super-Administrador** para cadastrar/alterar o Coordenador; Coordenador gerencia acompanhantes, pedagogos e psicólogos. |
-| **Situação hoje** | Só Coordenador e Acompanhante; sistema barreia um segundo coordenador. |
+| **Situação hoje** | Perfis Super-Administrador, Coordenador e Acompanhante; transferência de coordenação via UI de Suporte/TI. |
 
 ### 11. Notificações por e-mail (SMTP) — ⭐⭐⭐⭐ Média–Difícil
 

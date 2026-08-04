@@ -7,6 +7,7 @@ from database.database import Base
 class Cargo(str, enum.Enum):
     ACOMPANHANTE = "Acompanhante"
     COORDENADOR = "Coordenador"
+    SUPER_ADMINISTRADOR = "Super-Administrador"
 
 
 class StatusUsuario(str, enum.Enum):
