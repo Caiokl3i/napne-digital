@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Column, Integer, String, ForeignKey, Date, Enum
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Date, DateTime, Enum
 from database.database import Base
 
 
@@ -31,3 +31,8 @@ class Aluno(Base):
     )
     responsavel_id = Column(Integer, ForeignKey("responsaveis.id"))
     acompanhante_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    consentimento_lgpd = Column(Boolean, nullable=False, default=False)
+    consentimento_em = Column(DateTime, nullable=True)
+    consentimento_por_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    finalidade_tratamento = Column(String, nullable=True)
+    dados_anonimizados = Column(Boolean, nullable=False, default=False)

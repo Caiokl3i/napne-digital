@@ -18,6 +18,9 @@ class AlunoCreate(BaseModel):
     observacao: Optional[str] = None
     responsavel_id: Optional[int] = None
     acompanhante_id: Optional[int] = None
+    consentimento_lgpd: bool = False
+    finalidade_tratamento: Optional[str] = None
+
 
 class AlunoUpdate(BaseModel):
     matricula: Optional[str] = None
@@ -34,6 +37,8 @@ class AlunoUpdate(BaseModel):
     status: Optional[str] = None
     responsavel_id: Optional[int] = None
     acompanhante_id: Optional[int] = None
+    consentimento_lgpd: Optional[bool] = None
+    finalidade_tratamento: Optional[str] = None
 
 class AlunoResponse(BaseModel):
     id: int

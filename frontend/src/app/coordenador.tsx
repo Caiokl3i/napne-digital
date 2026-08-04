@@ -1077,6 +1077,10 @@ function StudentsScreen({
   const [newHistorico, setNewHistorico] = useState("");
   const [newObservacao, setNewObservacao] = useState("");
   const [newCompanionId, setNewCompanionId] = useState("");
+  const [lgpdConsent, setLgpdConsent] = useState(false);
+  const [lgpdFinalidade, setLgpdFinalidade] = useState(
+    "Acompanhamento pedagógico e inclusão educacional (NAPNE)"
+  );
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [existingResponsavelId, setExistingResponsavelId] = useState<number | null>(null);
   const [removingStudentId, setRemovingStudentId] = useState<string | null>(null);
@@ -1099,7 +1103,8 @@ function StudentsScreen({
     newYear.trim().length >= 1 &&
     newNeed.trim().length >= 1;
 
-  const canSaveStudent = isStep1Valid && isStep2Valid;
+  const canSaveStudent =
+    isStep1Valid && isStep2Valid && (Boolean(editingStudentId) || (lgpdConsent && lgpdFinalidade.trim().length > 3));
 
   const availableCourses = (() => {
     const base = cursosDoNivel(newNivelEnsino);
@@ -1140,6 +1145,8 @@ function StudentsScreen({
     setNewHistorico("");
     setNewObservacao("");
     setNewCompanionId("");
+    setLgpdConsent(false);
+    setLgpdFinalidade("Acompanhamento pedagógico e inclusão educacional (NAPNE)");
     setEditingStudentId(null);
     setExistingResponsavelId(null);
     setModalError("");
@@ -1162,7 +1169,7 @@ function StudentsScreen({
     try {
       const [aluno, prontuario] = await Promise.all([
         apiClient.getAluno(Number(student.id)),
-        apiClient.getProntuario(Number(student.id)),
+        apiClient.getProntuario(Number(student.id), { revelar_sensiveis: true }),
       ]);
 
       setNewStudentName(aluno.nome);
@@ -1323,6 +1330,8 @@ function StudentsScreen({
           observacao: observacaoParts.join("\n\n") || undefined,
           responsavel_id: responsavelId,
           acompanhante_id: selectedCompanion ? Number(selectedCompanion.id) : undefined,
+          consentimento_lgpd: lgpdConsent,
+          finalidade_tratamento: lgpdFinalidade.trim(),
         });
 
         const now = new Date();
@@ -1600,6 +1609,44 @@ function StudentsScreen({
                   <div><label className="text-xs font-medium text-foreground block mb-1">E-mail do Responsável</label><input type="email" value={newResponsavelEmail} onChange={e => setNewResponsavelEmail(e.target.value)} placeholder="email@exemplo.com" className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" /></div>
                   <div><label className="text-xs font-medium text-foreground block mb-1">Histórico Médico / Diagnóstico Resumido</label><textarea value={newHistorico} onChange={e => setNewHistorico(e.target.value)} rows={3} placeholder="Descreva o histórico do aluno..." className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
                   <div><label className="text-xs font-medium text-foreground block mb-1">Observações / Preferências de Comunicação</label><textarea value={newObservacao} onChange={e => setNewObservacao(e.target.value)} rows={2} placeholder="Outras informações relevantes..." className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
+                  {!editingStudentId && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-foreground">LGPD — consentimento e finalidade</p>
+                      <div>
+                        <label className="text-xs font-medium text-foreground block mb-1">Finalidade do tratamento</label>
+                        <select
+                          value={lgpdFinalidade}
+                          onChange={(e) => setLgpdFinalidade(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-lg border border-border bg-input-background text-sm"
+                        >
+                          <option value="Acompanhamento pedagógico e inclusão educacional (NAPNE)">
+                            Acompanhamento pedagógico e inclusão educacional (NAPNE)
+                          </option>
+                          <option value="Elaboração e execução de PEI / plano de atendimento">
+                            Elaboração e execução de PEI / plano de atendimento
+                          </option>
+                          <option value="Registro de atendimentos psicopedagógicos e documentação de apoio">
+                            Registro de atendimentos psicopedagógicos e documentação de apoio
+                          </option>
+                          <option value="Comunicação de agenda e reuniões com a equipe e responsável legal">
+                            Comunicação de agenda e reuniões com a equipe e responsável legal
+                          </option>
+                        </select>
+                      </div>
+                      <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={lgpdConsent}
+                          onChange={(e) => setLgpdConsent(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          Declaro que há autorização/consentimento do responsável legal (ou do aluno, quando aplicável)
+                          para o tratamento dos dados pessoais e sensíveis neste cadastro, conforme a LGPD.
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2533,11 +2580,12 @@ function CareLogScreen({
 
 
 ///  SCREEN: Student Record 
-function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
+function StudentRecord({ student, onBack, onLog, onScheduleMeeting, canManageLgpd = false }: {
   student: Student;
   onBack: () => void;
   onLog?: () => void;
   onScheduleMeeting?: (student: Student) => void;
+  canManageLgpd?: boolean;
 }) {
   const [tab, setTab] = useState<"timeline" | "pei">("timeline");
   const [prontuario, setProntuario] = useState<Prontuario | null>(null);
@@ -2550,23 +2598,28 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
   const [isUploadingAnexo, setIsUploadingAnexo] = useState(false);
   const [documentoActionId, setDocumentoActionId] = useState<number | null>(null);
   const [selectedAtendimentoId, setSelectedAtendimentoId] = useState<number | null>(null);
+  const [revelado, setRevelado] = useState(false);
+  const [lgpdBusy, setLgpdBusy] = useState(false);
+
+  const loadProntuario = useCallback(async (revelar = false) => {
+    setLoadingProntuario(true);
+    setProntuarioError("");
+    try {
+      const data = await apiClient.getProntuario(Number(student.id), {
+        revelar_sensiveis: revelar,
+      });
+      setProntuario(data);
+      setRevelado(Boolean(revelar && !data.lgpd?.dados_mascarados));
+    } catch (err) {
+      setProntuarioError(err instanceof Error ? err.message : "Erro ao carregar prontuário");
+    } finally {
+      setLoadingProntuario(false);
+    }
+  }, [student.id]);
 
   useEffect(() => {
-    let active = true;
-    setLoadingProntuario(true);
-    apiClient.getProntuario(Number(student.id))
-      .then((data) => {
-        if (!active) return;
-        setProntuario(data);
-      })
-      .catch((err) => {
-        if (active) setProntuarioError(err instanceof Error ? err.message : "Erro ao carregar prontuário");
-      })
-      .finally(() => {
-        if (active) setLoadingProntuario(false);
-      });
-    return () => { active = false; };
-  }, [student.id]);
+    void loadProntuario(false);
+  }, [loadProntuario]);
 
   const handleAtendimentoAtaSaved = (atendimentoId: number, descricao: string) => {
     setProntuario((current) =>
@@ -2643,7 +2696,9 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
         aluno_id: Number(student.id),
         tipo_documento: anexoTipo,
       });
-      const refreshed = await apiClient.getProntuario(Number(student.id));
+      const refreshed = await apiClient.getProntuario(Number(student.id), {
+        revelar_sensiveis: revelado,
+      });
       setProntuario(refreshed);
       setIsAnexoModalOpen(false);
       resetAnexoForm();
@@ -2725,6 +2780,16 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
                 <h2 className="font-bold text-foreground text-xl" style={{ fontFamily: "Plus Jakarta Sans, sans-serif" }}>{student.name}</h2>
                 {student.alert && <span className="flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded ring-1 ring-red-200"><AlertTriangle size={11} /> Atenção</span>}
                 <StatusBadge status={student.status} />
+                {(prontuario?.lgpd?.dados_mascarados ?? !revelado) && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-800 bg-amber-50 px-2 py-0.5 rounded ring-1 ring-amber-200">
+                    Dados mascarados
+                  </span>
+                )}
+                {prontuario?.lgpd?.finalidade_tratamento && (
+                  <span className="text-[10px] text-muted-foreground max-w-[220px] truncate" title={prontuario.lgpd.finalidade_tratamento}>
+                    Finalidade: {prontuario.lgpd.finalidade_tratamento}
+                  </span>
+                )}
               </div>
               <p className="font-mono text-xs text-muted-foreground mt-0.5">Matrícula #{student.registration}</p>
               <div className="flex flex-wrap gap-2 mt-2">
@@ -2735,6 +2800,69 @@ function StudentRecord({ student, onBack, onLog, onScheduleMeeting }: {
               </div>
             </div>
             <div className="flex flex-col gap-2 flex-shrink-0">
+              {canManageLgpd && (
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    disabled={lgpdBusy}
+                    onClick={() => void loadProntuario(!revelado)}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border hover:bg-secondary transition-colors whitespace-nowrap text-foreground disabled:opacity-60"
+                  >
+                    <Shield size={13} /> {revelado ? "Mascarar dados" : "Revelar dados sensíveis"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lgpdBusy}
+                    onClick={async () => {
+                      try {
+                        setLgpdBusy(true);
+                        const payload = await apiClient.exportAlunoLgpd(Number(student.id));
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                          type: "application/json",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `lgpd-aluno-${student.registration}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success("Exportação LGPD baixada.");
+                      } catch (err) {
+                        toast.message(err instanceof Error ? err.message : "Falha na exportação");
+                      } finally {
+                        setLgpdBusy(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border hover:bg-secondary transition-colors whitespace-nowrap text-foreground disabled:opacity-60"
+                  >
+                    <Download size={13} /> Exportar dossiê LGPD
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lgpdBusy || Boolean(prontuario?.lgpd?.dados_anonimizados)}
+                    onClick={async () => {
+                      const ok = window.confirm(
+                        "Anonimizar dados pessoais deste aluno? A ação é irreversível e o aluno será desativado."
+                      );
+                      if (!ok) return;
+                      try {
+                        setLgpdBusy(true);
+                        await apiClient.anonimizarAluno(Number(student.id));
+                        toast.success("Dados anonimizados.");
+                        await loadProntuario(false);
+                        onBack();
+                      } catch (err) {
+                        toast.message(err instanceof Error ? err.message : "Falha na anonimização");
+                      } finally {
+                        setLgpdBusy(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-red-200 text-red-700 hover:bg-red-50 transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Trash2 size={13} /> Anonimizar (LGPD)
+                  </button>
+                </div>
+              )}
               {onLog && (
                 <button onClick={onLog} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90 whitespace-nowrap" style={{ background: "var(--accent)" }}>
                   <Plus size={13} /> Registrar Atendimento
@@ -4185,6 +4313,7 @@ export default function App({
               onBack={() => setSelectedStudent(null)}
               onLog={() => setShowLog(true)}
               onScheduleMeeting={handleScheduleMeeting}
+              canManageLgpd={mode === "coordenador"}
             />
           )}
           {activeNav === "students" && selectedStudent && showLog && (

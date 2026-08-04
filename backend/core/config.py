@@ -47,3 +47,7 @@ SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "NAPNE Digital").strip() or "NAPNE Digital"
 SMTP_USE_TLS = _env_bool("SMTP_USE_TLS", True)
+
+# LGPD
+LGPD_POLITICA_VERSAO = os.getenv("LGPD_POLITICA_VERSAO", "1.0").strip() or "1.0"
+LGPD_DOC_ENCRYPTION = _env_bool("LGPD_DOC_ENCRYPTION", True)

@@ -7,6 +7,7 @@ from models import Usuario, StatusUsuario
 from core import create_access_token, verify_password
 from core.config import ACCESS_TOKEN_EXPIRE_MINUTES
 from core.identifiers import classify_identifier
+from services.lgpd_service import lgpd_flags_usuario
 
 
 GENERIC_AUTH_ERROR = "Identificador ou senha inválidos"
@@ -68,6 +69,7 @@ def login_service(user_data: authRequest, db: Session):
             "access_token": token,
             "token_type": "bearer",
             "primeiro_acesso": bool(getattr(user, "primeiro_acesso", False)),
+            **lgpd_flags_usuario(user),
         },
         message="Login realizado com sucesso",
     )

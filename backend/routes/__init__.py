@@ -8,6 +8,7 @@ from .atendimento_routes import router as atendimento_routes
 from .ocorrencia_routes import router as ocorrencia_routes
 from .solicitacao_routes import router as solicitacao_routes
 from .reuniao_routes import router as reuniao_routes
+from .lgpd_routes import router as lgpd_routes
 
 __all__ = [
     "auth_router",
@@ -20,4 +21,5 @@ __all__ = [
     "ocorrencia_routes",
     "solicitacao_routes",
     "reuniao_routes",
+    "lgpd_routes",
 ]

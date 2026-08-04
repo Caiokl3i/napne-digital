@@ -1,4 +1,3 @@
-import shutil
 import uuid
 from datetime import date
 from pathlib import Path
@@ -6,9 +5,12 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from core import config
+from core.lgpd import decrypt_bytes, encrypt_bytes, looks_encrypted
 from core.storage import DOCUMENTOS_DIR, ensure_upload_dirs
 from core.dependencies import usuario_pode_ver_prontuario
 from models import Aluno, Documentacao, StatusAluno, Usuario
+from services.lgpd_service import registrar_auditoria
 from utils import error_message, success_message
 
 ALLOWED_CONTENT_TYPE = "application/pdf"
@@ -23,6 +25,7 @@ def _documentacao_data(documento: Documentacao) -> dict:
         "aluno_id": documento.aluno_id,
         "usuario_id": documento.usuario_id,
         "data_upload": documento.data_criacao,
+        "criptografado": bool(getattr(documento, "criptografado", False)),
     }
 
 
@@ -56,8 +59,13 @@ async def upload_documento(
     caminho_absoluto = DOCUMENTOS_DIR / nome_unico
     caminho_relativo = f"uploads/documentos/{nome_unico}"
 
-    with caminho_absoluto.open("wb") as buffer:
-        shutil.copyfileobj(arquivo.file, buffer)
+    conteudo = await arquivo.read()
+    criptografado = False
+    if config.LGPD_DOC_ENCRYPTION:
+        caminho_absoluto.write_bytes(encrypt_bytes(conteudo))
+        criptografado = True
+    else:
+        caminho_absoluto.write_bytes(conteudo)
 
     ano_letivo, semestre = _ciclo_atual()
     nome_original = arquivo.filename or nome_unico
@@ -70,10 +78,20 @@ async def upload_documento(
         semestre=semestre,
         aluno_id=aluno_id,
         usuario_id=usuario.id,
+        criptografado=criptografado,
     )
     db.add(documento)
     db.commit()
     db.refresh(documento)
+
+    registrar_auditoria(
+        db,
+        usuario_id=usuario.id,
+        acao="upload_documento",
+        recurso="documentacao",
+        aluno_id=aluno_id,
+        detalhes=f"{tipo_documento}; criptografado={criptografado}",
+    )
 
     return success_message(
         data=_documentacao_data(documento),
@@ -85,7 +103,8 @@ def get_documento_arquivo_service(
     documentacao_id: int,
     usuario: Usuario,
     db: Session,
-) -> tuple[Path, str]:
+) -> tuple[bytes | Path, str, bool]:
+    """Retorna (conteúdo ou path, nome, is_bytes)."""
     documento = db.query(Documentacao).filter(Documentacao.id == documentacao_id).first()
     if not documento:
         raise HTTPException(status_code=404, detail="Documento não encontrado")
@@ -100,7 +119,25 @@ def get_documento_arquivo_service(
     if not arquivo_path.exists():
         raise HTTPException(status_code=404, detail="Arquivo não encontrado no servidor")
 
-    return arquivo_path, documento.nome
+    raw = arquivo_path.read_bytes()
+    precisa_decrypt = bool(getattr(documento, "criptografado", False)) or looks_encrypted(raw)
+
+    registrar_auditoria(
+        db,
+        usuario_id=usuario.id,
+        acao="download_documento",
+        recurso="documentacao",
+        aluno_id=documento.aluno_id,
+        detalhes=documento.tipo_documento,
+    )
+
+    if precisa_decrypt:
+        try:
+            return decrypt_bytes(raw), documento.nome, True
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return arquivo_path, documento.nome, False
 
 
 def list_documentacoes_service(

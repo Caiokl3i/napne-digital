@@ -1,12 +1,15 @@
 import enum
 
-from sqlalchemy import Column, Integer, String, ForeignKey, Date, Enum
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Date, Enum
 from datetime import datetime
 from database.database import Base
+
 
 class StatusDocumentacao(str, enum.Enum):
     ATIVO = "Ativo"
     INATIVO = "Inativo"
+
+
 class Documentacao(Base):
     __tablename__ = "documentacoes"
 
@@ -17,6 +20,7 @@ class Documentacao(Base):
     ano_letivo = Column(Integer, nullable=False)
     semestre = Column(Integer, nullable=False)
     data_criacao = Column(Date, default=datetime.now)
+    criptografado = Column(Boolean, nullable=False, default=False)
     status = Column(
         Enum(StatusDocumentacao, native_enum=False),
         default=StatusDocumentacao.ATIVO,

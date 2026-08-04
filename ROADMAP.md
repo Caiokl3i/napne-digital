@@ -152,7 +152,7 @@ Este documento consolida as recomendações da pré-banca e as ordena por **faci
 |---|---|
 | **Recomendação** | Proteger dados sensíveis (médicos/psicológicos) dos alunos. |
 | **Ação técnica** | *Data Minimization*, mascaramento de prontuário, consentimento digital e criptografia de laudos. |
-| **Situação hoje** | Menção cosmética de LGPD no login; uploads de PDF em claro; sem consentimento/máscara. |
+| **Situação hoje** | Consentimento digital, política versionada, mascaramento de prontuário, auditoria, portabilidade JSON, anonimização e criptografia de novos laudos. |
 | **Nota** | Pode ser entregue em fatias (ex.: primeiro mascaramento + termo; depois criptografia). |
 
 ---

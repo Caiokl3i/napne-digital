@@ -93,6 +93,19 @@ const TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "lgpd",
+    title: "LGPD e proteção de dados",
+    audience: "todos",
+    icon: Shield,
+    steps: [
+      "No primeiro acesso (após redefinir a senha, se aplicável), aceite a Política de Privacidade vigente.",
+      "Ao cadastrar um aluno, registre a finalidade do tratamento e o consentimento do responsável legal.",
+      "O prontuário abre com CPF, telefone, CID e observações mascarados; o coordenador pode revelar (com auditoria).",
+      "Laudos/PDF novos são armazenados criptografados em repouso; downloads também são auditados.",
+      "O coordenador pode exportar o dossiê JSON (portabilidade) ou anonimizar o aluno sob demanda institucional.",
+    ],
+  },
+  {
     id: "corpo-docente",
     title: "Gerenciar o corpo docente",
     audience: "coordenador",

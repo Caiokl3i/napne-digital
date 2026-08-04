@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from core import require_document_upload_permission, get_current_user
@@ -25,13 +25,22 @@ def get_documentacao_arquivo(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    arquivo_path, nome = get_documento_arquivo_service(documentacao_id, current_user, db)
+    content_or_path, nome, is_bytes = get_documento_arquivo_service(
+        documentacao_id, current_user, db
+    )
     disposition = "attachment" if download else "inline"
+    headers = {"Content-Disposition": f'{disposition}; filename="{nome}"'}
+    if is_bytes:
+        return Response(
+            content=content_or_path,
+            media_type="application/pdf",
+            headers=headers,
+        )
     return FileResponse(
-        path=arquivo_path,
+        path=content_or_path,
         media_type="application/pdf",
         filename=nome,
-        headers={"Content-Disposition": f'{disposition}; filename="{nome}"'},
+        headers=headers,
     )
 
 

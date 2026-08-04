@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Boolean, Column, Integer, String, Enum
+from sqlalchemy import Boolean, Column, Integer, String, Enum, DateTime
 from database.database import Base
 
 
@@ -26,6 +26,8 @@ class Usuario(Base):
     email = Column(String, unique=True, nullable=False)
     senha = Column(String, nullable=False)
     primeiro_acesso = Column(Boolean, nullable=False, default=True)
+    lgpd_aceitou_em = Column(DateTime, nullable=True)
+    lgpd_politica_versao = Column(String, nullable=True)
     status = Column(
         Enum(StatusUsuario, native_enum=False),
         default=StatusUsuario.ATIVO,

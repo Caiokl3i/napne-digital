@@ -12,6 +12,7 @@ from routes import (
     ocorrencia_routes,
     solicitacao_routes,
     reuniao_routes,
+    lgpd_routes,
 )
 from core.config import APP_HOST, APP_PORT, CORS_ORIGINS
 from core.storage import ensure_upload_dirs
@@ -56,6 +57,7 @@ app.include_router(atendimento_routes)
 app.include_router(ocorrencia_routes)
 app.include_router(solicitacao_routes)
 app.include_router(reuniao_routes)
+app.include_router(lgpd_routes)
 
 if __name__ == "__main__":
     uvicorn.run(app, host=APP_HOST, port=APP_PORT)

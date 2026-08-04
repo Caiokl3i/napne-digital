@@ -16,6 +16,8 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("/me")
 def get_user_info(current_user: dict = Depends(get_current_user)):
+    from services.lgpd_service import lgpd_flags_usuario
+
     status = (
         current_user.status.value
         if hasattr(current_user.status, "value")
@@ -36,6 +38,7 @@ def get_user_info(current_user: dict = Depends(get_current_user)):
         "status": status,
         "ativo": status == "Ativo",
         "primeiro_acesso": bool(getattr(current_user, "primeiro_acesso", False)),
+        **lgpd_flags_usuario(current_user),
     }
 
 @router.patch("/me")

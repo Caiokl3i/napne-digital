@@ -3,6 +3,7 @@ import { User, Shield, AlertCircle, Lock, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 import CoordenadorApp from "./coordenador";
 import SuperAdminApp from "./SuperAdminApp";
+import LgpdConsentScreen from "./LgpdConsentScreen";
 import { apiClient } from "../services/api";
 import { cargoToAppRole, type AppRole } from "../lib/auth";
 import { Toaster } from "./components/ui/sonner";
@@ -15,6 +16,7 @@ export interface LoggedInUser {
   cargo: string;
   role: AppRole;
   mustChangePassword?: boolean;
+  mustAcceptLgpd?: boolean;
   cpf?: string | null;
 }
 
@@ -31,6 +33,7 @@ function mapMeToUser(
     cargo: string;
     email: string;
     primeiro_acesso?: boolean;
+    lgpd_precisa_aceitar?: boolean;
   },
   id = 0
 ): LoggedInUser {
@@ -43,6 +46,7 @@ function mapMeToUser(
     cargo: me.cargo,
     role: cargoToAppRole(me.cargo),
     mustChangePassword: Boolean(me.primeiro_acesso),
+    mustAcceptLgpd: Boolean(me.lgpd_precisa_aceitar),
   };
 }
 
@@ -85,6 +89,10 @@ export default function App() {
     setLoggedInUser({ ...user, mustChangePassword: false });
   };
 
+  const handleLgpdAccepted = () => {
+    setLoggedInUser((current) => (current ? { ...current, mustAcceptLgpd: false } : current));
+  };
+
   if (bootstrapping) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--primary)" }}>
@@ -102,6 +110,15 @@ export default function App() {
           onCompleted={handlePasswordChanged}
           onLogout={handleLogout}
         />
+      </>
+    );
+  }
+
+  if (loggedInUser?.mustAcceptLgpd) {
+    return (
+      <>
+        <Toaster />
+        <LgpdConsentScreen onAccepted={handleLgpdAccepted} onLogout={handleLogout} />
       </>
     );
   }
@@ -305,6 +322,9 @@ function LoginScreen({
           ...mapMeToUser(currentUser, response.data.usuario_id),
           mustChangePassword:
             Boolean(currentUser.primeiro_acesso) || Boolean(response.data.primeiro_acesso),
+          mustAcceptLgpd:
+            Boolean(currentUser.lgpd_precisa_aceitar) ||
+            Boolean((response.data as { lgpd_precisa_aceitar?: boolean }).lgpd_precisa_aceitar),
         });
         return;
       }

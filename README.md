@@ -56,6 +56,7 @@ O NAPNE Digital oferece:
 | **Corpo docente** | Cadastro e desativação de acompanhantes *(coordenador)*; troca do Coordenador via Super-Administrador |
 | **Perfil**        | Atualização de nome e e-mail, troca de senha; SIAPE não pode ser alterado                                 |
 | **Coordenação**   | Super-Administrador define/substitui o Coordenador do NAPNE (sem operar o dia a dia pedagógico)          |
+| **LGPD**          | Consentimento de servidores e alunos, mascaramento de prontuário, auditoria, portabilidade e criptografia de laudos |
 
 
 ---
@@ -222,6 +223,8 @@ Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troc
 | `SMTP_FROM`                   | Remetente (`From`)             | —                       |
 | `SMTP_FROM_NAME`              | Nome do remetente              | `NAPNE Digital`         |
 | `SMTP_USE_TLS`                | STARTTLS                      | `true`                  |
+| `LGPD_POLITICA_VERSAO`        | Versão da política vigente     | `1.0`                   |
+| `LGPD_DOC_ENCRYPTION`         | Criptografa novos PDFs         | `true`                  |
 
 
 

@@ -81,6 +81,11 @@ export interface UsuarioMe {
   status: string;
   ativo: boolean;
   primeiro_acesso?: boolean;
+  lgpd_aceitou?: boolean;
+  lgpd_precisa_aceitar?: boolean;
+  lgpd_politica_versao?: string | null;
+  lgpd_aceitou_em?: string | null;
+  lgpd_politica_atual?: string;
 }
 
 export interface UsuarioMeUpdate {
@@ -88,6 +93,20 @@ export interface UsuarioMeUpdate {
   email?: string;
   senha_atual?: string;
   nova_senha?: string;
+}
+
+export interface LgpdPolitica {
+  versao: string;
+  titulo: string;
+  texto: string;
+  finalidades: string[];
+}
+
+export interface LgpdConsentResult {
+  lgpd_aceitou: boolean;
+  lgpd_precisa_aceitar: boolean;
+  lgpd_politica_versao?: string | null;
+  lgpd_aceitou_em?: string | null;
 }
 
 export interface UsuarioCreate {
@@ -140,10 +159,18 @@ export interface Aluno {
   acompanhante_id?: number | null;
   acompanhante_nome?: string | null;
   ativo?: boolean;
+  consentimento_lgpd?: boolean;
+  consentimento_em?: string | null;
+  finalidade_tratamento?: string | null;
+  dados_anonimizados?: boolean;
+  dados_mascarados?: boolean;
 }
 
-export type AlunoCreate = Omit<Aluno, "id" | "status" | "ativo">;
-export type AlunoUpdate = Partial<Omit<Aluno, "id" | "ativo">>;
+export type AlunoCreate = Omit<Aluno, "id" | "status" | "ativo" | "dados_mascarados" | "dados_anonimizados" | "consentimento_em"> & {
+  consentimento_lgpd: boolean;
+  finalidade_tratamento: string;
+};
+export type AlunoUpdate = Partial<Omit<Aluno, "id" | "ativo" | "dados_mascarados">>;
 
 export interface Turma {
   id: number;
@@ -285,7 +312,14 @@ export interface Prontuario {
   ocorrencias: Ocorrencia[];
   reunioes: Reuniao[];
   solicitacoes: Solicitacao[];
+  lgpd?: {
+    dados_mascarados?: boolean;
+    consentimento_lgpd?: boolean;
+    finalidade_tratamento?: string | null;
+    dados_anonimizados?: boolean;
+  };
 }
+
 
 export interface Documentacao {
   id: number;
@@ -295,6 +329,7 @@ export interface Documentacao {
   aluno_id: number;
   usuario_id: number;
   data_upload: string;
+  criptografado?: boolean;
 }
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -463,8 +498,31 @@ class ApiClient {
     return this.request<Aluno>(`/alunos/${id}`);
   }
 
-  async getProntuario(alunoId: number): Promise<Prontuario> {
-    return this.request<Prontuario>(`/alunos/${alunoId}/prontuario`);
+  async getProntuario(alunoId: number, options?: { revelar_sensiveis?: boolean }): Promise<Prontuario> {
+    const search = new URLSearchParams();
+    if (options?.revelar_sensiveis) search.set("revelar_sensiveis", "true");
+    const query = search.toString();
+    return this.request<Prontuario>(`/alunos/${alunoId}/prontuario${query ? `?${query}` : ""}`);
+  }
+
+  async exportAlunoLgpd(alunoId: number): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/alunos/${alunoId}/exportacao-lgpd`);
+  }
+
+  async anonimizarAluno(alunoId: number): Promise<Aluno> {
+    return this.request<Aluno>(`/alunos/${alunoId}/anonimizar`, "POST");
+  }
+
+  async getLgpdPolitica(): Promise<LgpdPolitica> {
+    return this.request<LgpdPolitica>("/lgpd/politica", "GET", undefined, { auth: false });
+  }
+
+  async acceptLgpdConsentimento(): Promise<LgpdConsentResult> {
+    return this.request<LgpdConsentResult>("/lgpd/consentimento", "POST");
+  }
+
+  async exportMeLgpd(): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>("/lgpd/me/exportacao");
   }
 
   async createAluno(data: AlunoCreate): Promise<Aluno> {
