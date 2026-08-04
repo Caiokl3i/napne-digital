@@ -1418,9 +1418,11 @@ function StudentsScreen({
               {nivelFilters.map(nivel => <option key={nivel}>{nivel}</option>)}
             </select>
           </div>
+          {canEditStudent && (
           <button onClick={openCreateModal} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white whitespace-nowrap transition-all hover:opacity-90" style={{ background: "var(--accent)" }}>
             <Plus size={15} /> Adicionar Aluno
           </button>
+          )}
         </div>
       </div>
 
@@ -3440,13 +3442,18 @@ function MeetingsScreen({
       setRequestError("Selecione um acompanhante para a reunião.");
       return;
     }
+    const addOneHour = (hhmm: string) => {
+      const [h, m] = hhmm.split(":").map(Number);
+      const total = (h * 60 + m + 60) % (24 * 60);
+      return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    };
     try {
       const created = await apiClient.createReuniao({
         titulo: formType,
         descricao: formDesc,
         data_reuniao: formDate,
         horario_inicio: formTime,
-        horario_fim: formTime,
+        horario_fim: addOneHour(formTime),
         turma_id: selected.turmaId,
         responsavel_id: responsavelId,
         recorrencia: formRecorrencia,

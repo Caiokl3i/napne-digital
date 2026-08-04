@@ -463,10 +463,12 @@ function LoginScreen({
             </button>
           </form>
 
+          {import.meta.env.DEV && (
           <p className="text-xs text-muted-foreground mt-6 text-center">
             Dev · Coord: SIAPE <span className="font-mono">1234567</span> · Super-Admin:{" "}
             <span className="font-mono">9999999</span> · senha <span className="font-mono">mudar123</span>
           </p>
+          )}
         </div>
       </div>
     </div>

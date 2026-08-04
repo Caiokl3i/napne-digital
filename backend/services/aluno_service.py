@@ -218,9 +218,12 @@ def get_aluno_service(aluno_id: int, db: Session, usuario: Usuario | None = None
         return error_message("Aluno não encontrado", 404)
 
     if usuario is not None:
-        ids_visiveis = ids_alunos_visiveis_usuario(usuario, db)
-        if ids_visiveis is not None and aluno_id not in ids_visiveis:
+        if usuario.cargo == Cargo.ACOMPANHANTE:
+            if aluno.acompanhante_id != usuario.id:
+                return error_message("Sem permissão para visualizar este aluno", 403)
+        elif usuario.cargo != Cargo.COORDENADOR:
             return error_message("Sem permissão para visualizar este aluno", 403)
+
         from services.lgpd_service import registrar_auditoria
 
         registrar_auditoria(
@@ -231,8 +234,12 @@ def get_aluno_service(aluno_id: int, db: Session, usuario: Usuario | None = None
             aluno_id=aluno.id,
             detalhes="consulta detalhada",
         )
+
+    # Minimização: acompanhante vê dados mascarados; coordenador (edição) vê completo
+    mascarar = bool(usuario is not None and usuario.cargo == Cargo.ACOMPANHANTE)
+
     return success_message(
-        data=_aluno_data(aluno, db),
+        data=_aluno_data(aluno, db, mascarar=mascarar),
         message="Aluno encontrado",
     )
 

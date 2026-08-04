@@ -51,3 +51,7 @@ SMTP_USE_TLS = _env_bool("SMTP_USE_TLS", True)
 # LGPD
 LGPD_POLITICA_VERSAO = os.getenv("LGPD_POLITICA_VERSAO", "1.0").strip() or "1.0"
 LGPD_DOC_ENCRYPTION = _env_bool("LGPD_DOC_ENCRYPTION", True)
+
+# Seed de demonstração no startup (idempotente; não sobrescreve dados existentes)
+SEED_DEMO = _env_bool("SEED_DEMO", False)
+

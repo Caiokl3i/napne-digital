@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from scripts import create_initial_admin_script
+from scripts.create_super_admin import create_super_admin_script
 from routes import (
     auth_router,
     user_routes,
@@ -14,12 +15,18 @@ from routes import (
     reuniao_routes,
     lgpd_routes,
 )
-from core.config import APP_HOST, APP_PORT, CORS_ORIGINS
+from core.config import APP_HOST, APP_PORT, CORS_ORIGINS, SEED_DEMO
 from core.storage import ensure_upload_dirs
 import uvicorn
 
 create_initial_admin_script()
+create_super_admin_script()
 ensure_upload_dirs()
+
+if SEED_DEMO:
+    from scripts.seed_demo_data import seed_demo_data
+
+    seed_demo_data(force=False)
 
 app = FastAPI(
     title="NAPNE Digital API",
@@ -29,15 +36,6 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

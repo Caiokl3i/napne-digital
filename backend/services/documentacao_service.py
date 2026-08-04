@@ -52,6 +52,9 @@ async def upload_documento(
     if aluno.status != StatusAluno.ATIVO:
         return error_message("Aluno inativo", 400)
 
+    if not usuario_pode_ver_prontuario(usuario, aluno_id, db):
+        return error_message("Sem permissão para anexar documentos deste aluno", 403)
+
     ensure_upload_dirs()
 
     extensao = ".pdf"

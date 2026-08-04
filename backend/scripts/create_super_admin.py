@@ -9,7 +9,9 @@ Credenciais padrão de desenvolvimento:
     Senha: mudar123
 """
 
-from core import hash_password
+from core.config import LGPD_POLITICA_VERSAO
+from core.lgpd import utcnow
+from core.security import hash_password
 from models import Usuario, Cargo, StatusUsuario
 from sqlalchemy.orm import Session
 from database import engine
@@ -18,6 +20,13 @@ SUPER_SIAPE = "9999999"
 SUPER_EMAIL = "suporte.ti@ifms.edu.br"
 SUPER_NOME = "Suporte TI NAPNE"
 SUPER_SENHA = "mudar123"
+
+
+def _pronto_para_demo(usuario: Usuario) -> None:
+    usuario.primeiro_acesso = False
+    if usuario.lgpd_aceitou_em is None:
+        usuario.lgpd_aceitou_em = utcnow()
+        usuario.lgpd_politica_versao = LGPD_POLITICA_VERSAO
 
 
 def create_super_admin_script(*, force_reset_password: bool = False) -> bool:
@@ -41,7 +50,7 @@ def create_super_admin_script(*, force_reset_password: bool = False) -> bool:
             existente.status = StatusUsuario.ATIVO
             if force_reset_password or not existente.senha:
                 existente.senha = hash_password(SUPER_SENHA)
-                existente.primeiro_acesso = False
+            _pronto_para_demo(existente)
             db.commit()
             print(
                 f"Super-Administrador atualizado: SIAPE {SUPER_SIAPE} / e-mail {SUPER_EMAIL}"
@@ -56,6 +65,8 @@ def create_super_admin_script(*, force_reset_password: bool = False) -> bool:
             cargo=Cargo.SUPER_ADMINISTRADOR,
             status=StatusUsuario.ATIVO,
             primeiro_acesso=False,
+            lgpd_aceitou_em=utcnow(),
+            lgpd_politica_versao=LGPD_POLITICA_VERSAO,
         )
         db.add(usuario)
         db.commit()

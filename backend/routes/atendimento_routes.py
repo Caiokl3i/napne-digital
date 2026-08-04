@@ -79,9 +79,9 @@ def get_ata_selo(
 def get_atendimento(
     atendimento_id: int,
     db: Session = Depends(get_db),
-    _user=Depends(require_atendimento_permission),
+    current_user=Depends(require_atendimento_permission),
 ):
-    return get_atendimento_service(atendimento_id, db)
+    return get_atendimento_service(atendimento_id, db, usuario=current_user)
 
 
 @router.patch("/{atendimento_id}")
@@ -89,6 +89,6 @@ def update_atendimento(
     atendimento_id: int,
     data: AtendimentoUpdate,
     db: Session = Depends(get_db),
-    _user=Depends(require_atendimento_permission),
+    current_user=Depends(require_atendimento_permission),
 ):
-    return update_atendimento_service(atendimento_id, data, db)
+    return update_atendimento_service(atendimento_id, data, db, usuario=current_user)

@@ -1,4 +1,4 @@
-"""Remove todos os dados de teste e mantém apenas a coordenadora Eva."""
+"""Remove todos os dados e recria o ambiente de demonstração completo."""
 import sys
 from pathlib import Path
 
@@ -7,16 +7,15 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session
 
-from core import hash_password
 from database import engine
-from models import Usuario
+from scripts.seed_demo_data import seed_demo_data
 
 
-def reset_database() -> None:
+def reset_database(*, with_seed: bool = True) -> None:
     with engine.begin() as conn:
         tables = [
+            "lgpd_auditoria",
             "solicitacoes",
             "reunioes",
             "ocorrencias",
@@ -30,27 +29,24 @@ def reset_database() -> None:
         ]
         conn.execute(text("PRAGMA foreign_keys = OFF"))
         for table in tables:
-            conn.execute(text(f"DELETE FROM {table}"))
+            try:
+                conn.execute(text(f"DELETE FROM {table}"))
+            except Exception:
+                # Tabela pode não existir em DBs antigos
+                pass
         conn.execute(text("PRAGMA foreign_keys = ON"))
 
-    db = Session(bind=engine)
-    try:
-        coordenador = Usuario(
-            siape="1234567",
-            nome="Eva Maria Testa Teles",
-            email="eva.teles@ifms.edu.br",
-            senha=hash_password("mudar123"),
-            cargo="Coordenador",
-            status="Ativo",
-            primeiro_acesso=False,
-        )
-        db.add(coordenador)
-        db.commit()
-        print("Banco resetado. Apenas Eva Maria Testa Teles (Coordenador) foi mantida.")
-        print("Login: SIAPE 1234567 | Senha mudar123")
-    finally:
-        db.close()
+    print("Banco limpo.")
+    if with_seed:
+        seed_demo_data(force=True)
+    else:
+        from scripts.create_initial_admin import create_initial_admin_script
+        from scripts.create_super_admin import create_super_admin_script
+
+        create_initial_admin_script()
+        create_super_admin_script()
+        print("Usuários admin recriados (sem dados pedagógicos).")
 
 
 if __name__ == "__main__":
-    reset_database()
+    reset_database(with_seed=True)

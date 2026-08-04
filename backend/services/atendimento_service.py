@@ -136,10 +136,16 @@ def list_atendimentos_service(
     )
 
 
-def get_atendimento_service(atendimento_id: int, db: Session):
+def get_atendimento_service(atendimento_id: int, db: Session, usuario: Usuario | None = None):
     atendimento = db.query(Atendimento).filter(Atendimento.id == atendimento_id).first()
     if not atendimento:
         return error_message("Atendimento não encontrado", 404)
+
+    if usuario is not None:
+        aluno = db.query(Aluno).filter(Aluno.id == atendimento.aluno_id).first()
+        if not aluno or not _aluno_acessivel_por_usuario(aluno, usuario):
+            return error_message("Sem permissão para visualizar este atendimento", 403)
+
     return success_message(
         data=_atendimento_data(atendimento, db=db),
         message="Atendimento encontrado",
@@ -147,11 +153,19 @@ def get_atendimento_service(atendimento_id: int, db: Session):
 
 
 def update_atendimento_service(
-    atendimento_id: int, data: AtendimentoUpdate, db: Session
+    atendimento_id: int,
+    data: AtendimentoUpdate,
+    db: Session,
+    usuario: Usuario | None = None,
 ):
     atendimento = db.query(Atendimento).filter(Atendimento.id == atendimento_id).first()
     if not atendimento:
         return error_message("Atendimento não encontrado", 404)
+
+    if usuario is not None:
+        aluno = db.query(Aluno).filter(Aluno.id == atendimento.aluno_id).first()
+        if not aluno or not _aluno_acessivel_por_usuario(aluno, usuario):
+            return error_message("Sem permissão para atualizar este atendimento", 403)
 
     updates = data.model_dump(exclude_unset=True)
     if "data_atendimento" in updates:

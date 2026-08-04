@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from models import (
+    Aluno,
     Cargo,
     Ocorrencia,
     ProfessorTurma,
@@ -89,8 +90,16 @@ def create_ocorrencia_service(
 
 
 def _turmas_acessiveis(usuario: Usuario, db: Session) -> list[int] | None:
-    if usuario.cargo in (Cargo.COORDENADOR, Cargo.ACOMPANHANTE):
+    if usuario.cargo == Cargo.COORDENADOR:
         return None
+    if usuario.cargo == Cargo.ACOMPANHANTE:
+        rows = (
+            db.query(Turma.id)
+            .join(Aluno, Turma.aluno_id == Aluno.id)
+            .filter(Aluno.acompanhante_id == usuario.id)
+            .all()
+        )
+        return [row[0] for row in rows]
     return []
 
 

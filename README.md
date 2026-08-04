@@ -145,7 +145,7 @@ alembic upgrade head
 python app.py
 ```
 
-Na primeira execução, o sistema cria automaticamente a coordenadora **Eva Maria Testa Teles**.
+Na primeira execução, o sistema cria automaticamente o(a) coordenador(a) de demo **Ana Paula Oliveira** (`coordenacao.napne@ifms.edu.br`).
 
 
 | Serviço | URL                                                      |
@@ -180,23 +180,37 @@ VITE_API_URL=http://127.0.0.1:8000
 
 
 
-### 3. Login
+### 3. Seed de demonstração (recomendado)
 
+Para entrar e percorrer o sistema com alunos, turmas, atendimentos, reuniões, ocorrências, solicitações e documentos:
 
-| Campo | Valor (coordenador) | Valor (super-admin) |
-| ----- | ------------------- | ------------------- |
-| SIAPE | `1234567`           | `9999999`           |
-| Senha | `mudar123`          | `mudar123`          |
-
-
-O Super-Administrador é criado com:
-
-```bash
+```powershell
 cd backend
-python -m scripts.create_super_admin
+.\venv\Scripts\Activate.ps1
+python -m scripts.seed_demo_data
 ```
 
-Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troca do Coordenador do NAPNE é feita pelo Super-Administrador em **Coordenação NAPNE**.
+Use `--force` para recriar os dados pedagógicos. O reset do banco também aplica o seed completo:
+
+```powershell
+python scripts/reset_database.py
+```
+
+Opcionalmente, defina `SEED_DEMO=true` no `.env` para popular automaticamente no startup (somente se ainda não houver alunos `DEMO-*`).
+
+### 4. Login
+
+
+| Perfil | SIAPE | E-mail | Senha |
+| ------ | ----- | ------ | ----- |
+| Coordenador | `1234567` | `coordenacao.napne@ifms.edu.br` | `mudar123` |
+| Super-Admin | `9999999` | `suporte.ti@ifms.edu.br` | `mudar123` |
+| Acompanhante | `2345678` | `maria.souza@ifms.edu.br` | `mudar123` |
+| Acompanhante | `3456789` | `joao.pereira@ifms.edu.br` | `mudar123` |
+| Acompanhante | `4567890` | `lucia.almeida@ifms.edu.br` | `mudar123` |
+
+
+Os usuários de demo já vêm com senha definida e política LGPD aceita. A troca do Coordenador do NAPNE é feita pelo Super-Administrador em **Coordenação NAPNE**.
 
 ---
 
@@ -225,6 +239,7 @@ Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troc
 | `SMTP_USE_TLS`                | STARTTLS                      | `true`                  |
 | `LGPD_POLITICA_VERSAO`        | Versão da política vigente     | `1.0`                   |
 | `LGPD_DOC_ENCRYPTION`         | Criptografa novos PDFs         | `true`                  |
+| `SEED_DEMO`                   | Popula dados de demo no startup | `false`                |
 
 
 
@@ -243,7 +258,15 @@ Após o login, o coordenador cadastra acompanhantes em **Corpo Docente**. A troc
 
 ## Scripts úteis
 
-**Resetar o banco** — remove dados de teste e recria apenas a coordenadora Eva:
+**Seed de demonstração** — popula alunos, turmas, atendimentos, reuniões, etc.:
+
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+python -m scripts.seed_demo_data
+```
+
+**Resetar o banco** — limpa tudo e recria o ambiente de demo completo (usuários + dados pedagógicos):
 
 ```powershell
 cd backend

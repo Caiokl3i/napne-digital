@@ -118,7 +118,7 @@ function CoordenacaoScreen() {
   const [siape, setSiape] = useState("");
   const [cpf, setCpf] = useState("");
   const [senha, setSenha] = useState("");
-  const [desativarAtual, setDesativarAtual] = useState(true);
+  const [desativarAtual] = useState(true);
   const [formMessage, setFormMessage] = useState("");
 
   const load = useCallback(async () => {
@@ -306,16 +306,10 @@ function CoordenacaoScreen() {
           </div>
         </div>
 
-        <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
-          <input
-            type="checkbox"
-            checked={desativarAtual}
-            onChange={(e) => setDesativarAtual(e.target.checked)}
-            className="mt-0.5"
-          />
+        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" checked disabled className="mt-0.5" />
           <span>
-            Desativar o coordenador ativo atual antes de cadastrar o novo (recomendado para manter um único
-            coordenador).
+            O coordenador ativo atual será desativado automaticamente (mantém um único coordenador no NAPNE).
           </span>
         </label>
 
